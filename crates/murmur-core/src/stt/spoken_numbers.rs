@@ -88,7 +88,9 @@ fn reads_as_words(
     words: &[Word],
 ) -> bool {
     let after = toks.get(end).filter(|_| spaced(text, toks, end));
-    if after.is_some_and(|t| is_ordinal(t.text)) {
+    let ordinal_at = |i| spaced(text, toks, i) && toks.get(i).is_some_and(|t| is_ordinal(t.text));
+    // "one hundred and twentieth": the run stops at "and" when an ordinal follows it.
+    if ordinal_at(end) || (is(after, "and") && ordinal_at(end + 1)) {
         return true;
     }
     let lone_one = words == [Word::Digit(1)] && is(toks.get(start), "one");
@@ -369,6 +371,7 @@ mod tests {
             "on the twenty fifth",
             "the third item",
             "the twentieth time",
+            "one hundred and twentieth street",
             "wait one second",
             "fix the one in utils",
             "each one = x",
