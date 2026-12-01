@@ -1,0 +1,239 @@
+use murmur_core::stt::postprocess::PostProcessor;
+use murmur_core::voice_commands::{self, VoiceCommand};
+
+#[test]
+fn developer_literal_escape_reaches_routing_before_commands() {
+    for (spoken, expected) in [
+        ("literally scratch that", "scratch that"),
+        ("literally undo that", "undo that"),
+        ("literally new line", "new line"),
+        ("Literally, scratch that.", "scratch that."),
+        ("Literal, press tab.", "press tab."),
+    ] {
+        let processed = PostProcessor::process(spoken);
+        assert_eq!(
+            voice_commands::literal_escape(&processed, &[]).as_deref(),
+            Some(expected),
+            "{spoken}"
+        );
+        assert_eq!(voice_commands::parse(&processed), VoiceCommand::Text);
+    }
+    assert_eq!(PostProcessor::process("it literally works"), "it works");
+}
+
+#[test]
+fn developer_whole_phrase_commands_keep_their_routing() {
+    for (spoken, expected) in [
+        ("new line", VoiceCommand::NewLine),
+        ("Newline.", VoiceCommand::NewLine),
+        ("NEW PARAGRAPH!", VoiceCommand::NewParagraph),
+        ("scratch that", VoiceCommand::ScratchThat),
+        ("Delete that.", VoiceCommand::ScratchThat),
+        ("copy that", VoiceCommand::Copy),
+        ("Copy selection.", VoiceCommand::Copy),
+        ("undo that", VoiceCommand::Undo),
+        ("redo that", VoiceCommand::Redo),
+        ("press tab", VoiceCommand::Tab),
+        ("Tab key.", VoiceCommand::Tab),
+        ("press escape", VoiceCommand::Escape),
+        ("Escape key.", VoiceCommand::Escape),
+    ] {
+        let processed = PostProcessor::process(spoken);
+        assert!(!processed.is_empty(), "{spoken}");
+        assert_eq!(voice_commands::parse(&processed), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_layout_survives_every_pass() {
+    for (spoken, expected) in [
+        ("foo new line bar", "foo\nbar"),
+        ("x equals 1 tab y", "x = 1\ty"),
+        (
+            "typescript new line use state tab api",
+            "TypeScript\nuseState\tAPI",
+        ),
+        ("foo new line tab bar new line", "foo\n\tbar\n"),
+        ("tab foo", "\tfoo"),
+        ("foo\n\tbar", "foo\n\tbar"),
+        ("use new line state", "use\nstate"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_casing_stops_at_syntax_and_layout() {
+    for (spoken, expected) in [
+        ("snake max size equals 10", "max_size = 10"),
+        ("camel get user open paren id close paren", "getUser(id)"),
+        (
+            "snake max size equals 10 semicolon new line print open paren max size close paren",
+            "max_size = 10;\nprint(max size)",
+        ),
+        (
+            "camel get user open paren id close paren semicolon new line return user",
+            "getUser(id);\nreturn user",
+        ),
+        (
+            "snake max size new line return user",
+            "max_size\nreturn user",
+        ),
+        ("snake max size tab return user", "max_size\treturn user"),
+        ("camel get user, return user", "getUser, return user"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_casing_keeps_numbers_in_identifiers() {
+    for (spoken, expected) in [
+        ("camel base 64 encode", "base64Encode"),
+        ("snake sha 256 digest", "sha_256_digest"),
+        ("pascal vector 3", "Vector3"),
+        ("upper max retries 3", "MAX_RETRIES_3"),
+        ("snake max 10 values", "max_10_values"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_casing_accepts_optional_case() {
+    for (spoken, expected) in [
+        ("camel case get user name", "getUserName"),
+        ("snake case get user name", "get_user_name"),
+        ("pascal case user service", "UserService"),
+        ("kebab case my component", "my-component"),
+        ("upper max retries", "MAX_RETRIES"),
+        ("camel case", "camel case"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_casing_resplits_corrected_tech_terms() {
+    assert_eq!(PostProcessor::process("camel use state"), "useState");
+    assert_eq!(PostProcessor::process("snake use state"), "use_state");
+    assert_eq!(
+        PostProcessor::process("snake use layout effect"),
+        "use_layout_effect"
+    );
+}
+
+#[test]
+fn developer_symbols_follow_spacing_classes() {
+    for (spoken, expected) in [
+        ("foo underscore bar", "foo_bar"),
+        ("console dot log", "console.log"),
+        ("foo double colon bar", "foo::bar"),
+        ("foo optional chaining bar", "foo?.bar"),
+        ("ab equals c", "ab = c"),
+        ("x triple equals y", "x === y"),
+        ("open paren x close paren", "(x)"),
+        ("open bracket x comma y close bracket", "[x, y]"),
+        ("open brace x colon y semicolon close brace", "{x: y;}"),
+        ("single quote john single quote", "'john'"),
+        ("double quote john double quote", "\"john\""),
+        ("backtick john backtick", "`john`"),
+        ("x equals single quote john single quote", "x = 'john'"),
+        (
+            "single quote john single quote comma single quote jane single quote",
+            "'john', 'jane'",
+        ),
+        ("foo hyphen bar", "foo-bar"),
+        ("foo dash bar", "foo-bar"),
+        ("x minus y", "x - y"),
+        ("x star y", "x * y"),
+        ("src forward slash lib", "src/lib"),
+        ("src slash lib", "src/lib"),
+        ("hello period world", "hello. world"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn developer_binary_operators_have_spaces() {
+    for (spoken, symbol) in [
+        ("equals", "="),
+        ("double equals", "=="),
+        ("triple equals", "==="),
+        ("not equals", "!="),
+        ("strict not equals", "!=="),
+        ("less than", "<"),
+        ("greater than", ">"),
+        ("less than or equal", "<="),
+        ("greater than or equal", ">="),
+        ("double ampersand", "&&"),
+        ("double pipe", "||"),
+        ("plus equals", "+="),
+        ("minus equals", "-="),
+        ("times equals", "*="),
+        ("divide equals", "/="),
+        ("fat arrow", "=>"),
+        ("thin arrow", "->"),
+        ("null coalescing", "??"),
+        ("left shift", "<<"),
+        ("right shift", ">>"),
+        ("plus", "+"),
+        ("minus", "-"),
+        ("asterisk", "*"),
+    ] {
+        assert_eq!(
+            PostProcessor::process(&format!("x {spoken} y")),
+            format!("x {symbol} y")
+        );
+    }
+}
+
+#[test]
+fn developer_operator_spacing_survives_an_adjacent_opening_bracket() {
+    assert_eq!(
+        PostProcessor::process("x equals open paren y close paren"),
+        "x = (y)"
+    );
+    assert_eq!(
+        PostProcessor::process("x equals open bracket y close bracket"),
+        "x = [y]"
+    );
+    assert_eq!(
+        PostProcessor::process("foo new line open paren y close paren"),
+        "foo\n(y)"
+    );
+}
+
+#[test]
+fn developer_keeps_single_m_but_removes_elongated_hesitations() {
+    assert_eq!(PostProcessor::process("m equals 10"), "m = 10");
+    assert_eq!(
+        PostProcessor::process("mm mmm hmm ummm m equals 10"),
+        "m = 10"
+    );
+    assert_eq!(PostProcessor::process_prose("mm yeah eh okay"), "yeah okay");
+    assert_eq!(PostProcessor::process_prose("m equals 10"), "equals 10");
+}
+
+#[test]
+fn developer_keeps_joined_identifier_components_literal() {
+    for text in ["foo.snake bar", "foo_snake bar", "src/rust/lib", "my_json"] {
+        assert_eq!(PostProcessor::process(text), text);
+    }
+    assert_eq!(PostProcessor::process("foo dot snake bar"), "foo.snake bar");
+    assert_eq!(
+        PostProcessor::process("open paren snake max size close paren"),
+        "(max_size)"
+    );
+    assert_eq!(PostProcessor::process("camel foo2 bar"), "foo2Bar");
+}
+
+#[test]
+fn developer_spoken_angle_brackets_are_distinct_from_comparisons() {
+    assert_eq!(
+        PostProcessor::process("Vec open angle T close angle"),
+        "Vec<T>"
+    );
+    assert_eq!(PostProcessor::process("x less than y"), "x < y");
+}

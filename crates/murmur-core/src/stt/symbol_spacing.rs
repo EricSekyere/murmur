@@ -1,0 +1,111 @@
+//! Spacing at spoken-symbol boundaries, before identifier formatting.
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Edge {
+    Tight,
+    Attach,
+    Space,
+    #[default]
+    Preserve,
+}
+
+use Edge::{Attach, Preserve, Space, Tight};
+
+const SYMBOL_CLASSES: &[(&[&str], (Edge, Edge))] = &[
+    (
+        &["_", ".", "::", "?.", "/", "\\", "++", "--"],
+        (Tight, Tight),
+    ),
+    (
+        &[
+            "=", "==", "===", "!=", "!==", "<", ">", "<=", ">=", "&&", "||", "+=", "-=", "*=",
+            "/=", "=>", "->", "??", "<<", ">>", "+", "-", "*", "%", "^", "&", "|",
+        ],
+        (Space, Space),
+    ),
+    (&["(", "["], (Attach, Tight)),
+    (&["{"], (Preserve, Tight)),
+    (&[")", "]", "}", ",", ";", ":"], (Tight, Preserve)),
+    (&["!", "~", "@", "#", "$", "..."], (Preserve, Tight)),
+    (&["?"], (Tight, Preserve)),
+];
+
+const SPOKEN_SPACING: &[(&str, (Edge, Edge))] = &[
+    // Dash/hyphen name an identifier separator; "minus" requests subtraction.
+    ("dash", (Tight, Tight)),
+    ("hyphen", (Tight, Tight)),
+    ("period", (Tight, Preserve)),
+    ("open angle", (Attach, Tight)),
+    ("close angle", (Tight, Preserve)),
+];
+
+#[derive(Default)]
+pub(super) struct SymbolWriter {
+    out: String,
+    gap: String,
+    right: Edge,
+    quotes: [bool; 3],
+}
+
+impl SymbolWriter {
+    pub(super) fn push_char(&mut self, ch: char) {
+        if ch == ' ' {
+            self.gap.push(ch);
+            return;
+        }
+        let layout = matches!(ch, '\n' | '\r' | '\t');
+        self.separate(if layout { Tight } else { Preserve });
+        self.out.push(ch);
+        self.right = if layout { Tight } else { Preserve };
+    }
+
+    pub(super) fn push_symbol(&mut self, spoken: &str, symbol: &str) {
+        if symbol.chars().all(char::is_whitespace) {
+            for ch in symbol.chars() {
+                self.push_char(ch);
+            }
+            return;
+        }
+        let (left, right) = self.spacing(spoken, symbol);
+        self.separate(left);
+        self.out.push_str(symbol);
+        self.right = right;
+    }
+
+    fn spacing(&mut self, spoken: &str, symbol: &str) -> (Edge, Edge) {
+        if let Some(index) = ["'", "\"", "`"].iter().position(|quote| *quote == symbol) {
+            self.quotes[index] = !self.quotes[index];
+            return if self.quotes[index] {
+                (Preserve, Tight)
+            } else {
+                (Tight, Preserve)
+            };
+        }
+        if let Some((_, edges)) = SPOKEN_SPACING.iter().find(|(name, _)| *name == spoken) {
+            return *edges;
+        }
+        // Star/asterisk default to multiplication because unary use needs language context.
+        // Slash/forward slash join path components; division remains explicit via "divide equals".
+        SYMBOL_CLASSES
+            .iter()
+            .find(|(symbols, _)| symbols.contains(&symbol))
+            .map_or((Preserve, Preserve), |(_, edges)| *edges)
+    }
+
+    fn separate(&mut self, left: Edge) {
+        if !self.out.is_empty() {
+            let gap = match (left, self.right) {
+                (Tight, _) | (_, Tight) => "",
+                (Space, _) | (_, Space) => " ",
+                (Attach, _) | (_, Attach) => "",
+                _ => &self.gap,
+            };
+            self.out.push_str(gap);
+        }
+        self.gap.clear();
+    }
+
+    pub(super) fn finish(self) -> String {
+        self.out
+    }
+}
