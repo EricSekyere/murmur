@@ -43,6 +43,10 @@ ignore = [
     "RUSTSEC-2024-0436", # paste: proc-macro, transitive
     "RUSTSEC-2025-0057", # fxhash: transitive hasher
     "RUSTSEC-2025-0119", # number_prefix: via indicatif (CLI progress bars)
+    # chrono: a required dependency of rmcp 3.9 (MCP protocol timestamps).
+    # rmcp 3.12 makes it optional; remove with that upgrade, built without
+    # rmcp's chrono feature.
+    "RUSTSEC-2026-0543",
 
     # zip 4.6.1 (CVE class: malicious archive extraction): transitive through
     # tauri-plugin-updater, which has no release on zip 9 yet. Our own use is
@@ -76,16 +80,21 @@ ignore = [
     "RUSTSEC-2026-0194",
     "RUSTSEC-2026-0195",
 
-    # zip 4.x: ZipArchive::extract aborts the process on a crafted symlink
-    # entry. Accepted with justification:
+    # zip 4.x, accepted with justification:
     #   - A Windows-only dependency of tauri-plugin-updater. Its one extract()
     #     call runs inside install, which Murmur reaches only through
     #     download_and_install, after download has verified the archive's
     #     minisign signature against our updater key. An archive not signed
     #     with the release key never reaches extract().
+    #   - The updater builds zip 4 with default-features = false and enables
+    #     none, so the aes-crypto code -0545 is about is not compiled
+    #     (`cargo tree -e features -i zip@4.6.1`). It opens archives only with
+    #     ZipArchive, never the ZipStreamReader that -0548 is about.
     #   - Fixed in zip >=9, which arrives with tauri-plugin-updater >=2.14;
     #     that requires Tauri >=2.12. Remove with the Tauri 2.12 upgrade.
-    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0429", # extract() aborts the process on a crafted symlink
+    "RUSTSEC-2026-0545", # AES entries accepted without their HMAC when truncated
+    "RUSTSEC-2026-0548", # ZipStreamReader trusts local-header names
 ]
 
 [licenses]
