@@ -4,13 +4,13 @@ use std::collections::HashMap;
 
 use crate::command::{CaseStyle, format_identifier};
 
-struct Token<'a> {
-    start: usize,
-    end: usize,
-    text: &'a str,
+pub(super) struct Token<'a> {
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) text: &'a str,
 }
 
-fn tokens(text: &str) -> Vec<Token<'_>> {
+pub(super) fn tokens(text: &str) -> Vec<Token<'_>> {
     let mut result = Vec::new();
     let mut chars = text.char_indices().peekable();
     while let Some((start, ch)) = chars.next() {
@@ -36,11 +36,11 @@ fn is_layout(ch: char) -> bool {
     matches!(ch, '\n' | '\r' | '\t')
 }
 
-fn horizontal_gap(text: &str) -> bool {
+pub(super) fn horizontal_gap(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_whitespace() && !is_layout(c))
 }
 
-fn attached_to_joiner(text: &str, token: &Token<'_>) -> bool {
+pub(super) fn attached_to_joiner(text: &str, token: &Token<'_>) -> bool {
     let is_joiner = |ch| matches!(ch, '_' | '-' | '/' | '\\' | '.' | ':' | '?');
     if text[..token.start]
         .chars()
@@ -141,6 +141,38 @@ fn case_words(
         end += 1;
     }
     start..end
+}
+
+/// Whether a casing keyword in `text` would format at least one word.
+pub(super) fn has_casing_run(text: &str, stop_words: &[&str]) -> bool {
+    let words = tokens(text);
+    (0..words.len()).any(|i| {
+        case_style(words[i].text).is_some()
+            && !attached_to_joiner(text, &words[i])
+            && !case_words(text, &words, i, stop_words).is_empty()
+    })
+}
+
+/// The speech model writes every phrase as a sentence. Code wants neither the
+/// capital on its first word nor the closing mark; a capital inside the word
+/// ("TypeScript", "API") is deliberate and kept.
+pub(super) fn drop_sentence_case(text: &str) -> String {
+    let body = text.trim_end();
+    let body = body.strip_suffix(['.', '?', '!']).unwrap_or(body);
+    let Some(first) = tokens(body).into_iter().next() else {
+        return body.to_string();
+    };
+    let mut chars = first.text.chars();
+    let titlecase = chars.next().is_some_and(char::is_uppercase) && chars.all(char::is_lowercase);
+    if !titlecase {
+        return body.to_string();
+    }
+    format!(
+        "{}{}{}",
+        &body[..first.start],
+        first.text.to_lowercase(),
+        &body[first.end..]
+    )
 }
 
 pub(super) fn apply_casing(text: &str, stop_words: &[&str]) -> String {

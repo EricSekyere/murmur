@@ -39,12 +39,16 @@ const SPOKEN_SPACING: &[(&str, (Edge, Edge))] = &[
     ("close angle", (Tight, Preserve)),
 ];
 
+/// Spoken punctuation people use in prose too, so it does not make a phrase code.
+const PROSE_SYMBOLS: &[&str] = &["period", "comma", "colon", "question mark", "exclamation"];
+
 #[derive(Default)]
 pub(super) struct SymbolWriter {
     out: String,
     gap: String,
     right: Edge,
     quotes: [bool; 3],
+    code: bool,
 }
 
 impl SymbolWriter {
@@ -66,6 +70,7 @@ impl SymbolWriter {
             }
             return;
         }
+        self.code |= !PROSE_SYMBOLS.contains(&spoken);
         let (left, right) = self.spacing(spoken, symbol);
         self.separate(left);
         self.out.push_str(symbol);
@@ -105,7 +110,8 @@ impl SymbolWriter {
         self.gap.clear();
     }
 
-    pub(super) fn finish(self) -> String {
-        self.out
+    /// The written text, and whether a code symbol was spoken.
+    pub(super) fn finish(self) -> (String, bool) {
+        (self.out, self.code)
     }
 }

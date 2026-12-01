@@ -232,8 +232,80 @@ fn developer_keeps_joined_identifier_components_literal() {
 #[test]
 fn developer_spoken_angle_brackets_are_distinct_from_comparisons() {
     assert_eq!(
-        PostProcessor::process("Vec open angle T close angle"),
+        PostProcessor::process("pascal vec open angle T close angle"),
         "Vec<T>"
     );
     assert_eq!(PostProcessor::process("x less than y"), "x < y");
+}
+
+#[test]
+fn code_phrases_drop_the_models_sentence_formatting() {
+    for (spoken, expected) in [
+        ("X equals thirteen.", "x = 13"),
+        ("X equal thirteen.", "x = 13"),
+        ("Int x equals 13.", "int x = 13"),
+        ("Camel get user name.", "getUserName"),
+        ("Foo open paren close paren semicolon.", "foo();"),
+        ("X equals y period.", "x = y."),
+        ("Typescript equals one.", "TypeScript = 1"),
+        // The model capitalises every phrase, so that capital says nothing.
+        ("Vec open angle T close angle.", "vec<T>"),
+        ("If x greater than or equals one twenty.", "if x >= 120"),
+        ("X not equal y.", "x != y"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn prose_in_developer_mode_keeps_its_words_and_sentence_case() {
+    for text in [
+        "I have one question.",
+        "Hello there.",
+        "We shipped twenty three fixes.",
+    ] {
+        assert_eq!(PostProcessor::process(text), text);
+    }
+    assert_eq!(PostProcessor::process("Hello there period"), "Hello there.");
+}
+
+#[test]
+fn code_phrases_accept_every_spoken_form_of_a_number() {
+    for spoken in [
+        "x equals 120",
+        "x equals one hundred twenty",
+        "x equals one hundred and twenty",
+        "x equals a hundred twenty",
+        "x equals a hundred and twenty",
+        "x equals one twenty",
+        "x equals one two zero",
+    ] {
+        assert_eq!(PostProcessor::process(spoken), "x = 120", "{spoken}");
+    }
+    for (spoken, expected) in [
+        ("x equals zero", "x = 0"),
+        ("x equals twenty-four", "x = 24"),
+        ("x equals twenty four", "x = 24"),
+        ("year equals nineteen eighty four", "year = 1984"),
+        ("year equals twenty twenty four", "year = 2024"),
+        ("status equals four oh four", "status = 404"),
+        ("x equals two thousand five hundred", "x = 2500"),
+        ("x equals twelve hundred", "x = 1200"),
+        ("x equals one million", "x = 1000000"),
+        ("pi equals three point one four", "pi = 3.14"),
+        ("x equals negative five", "x = -5"),
+        ("foo open paren one comma two close paren", "foo(1, 2)"),
+        ("items open bracket zero close bracket", "items[0]"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn number_words_inside_identifiers_stay_words() {
+    assert_eq!(PostProcessor::process("camel get one item"), "getOneItem");
+    assert_eq!(
+        PostProcessor::process("foo underscore one equals two"),
+        "foo_one = 2"
+    );
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{code_dictation, symbol_spacing::SymbolWriter};
+use super::{code_dictation, spoken_numbers, symbol_spacing::SymbolWriter};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -9,16 +9,32 @@ use crate::voice_commands;
 pub struct PostProcessor;
 
 impl PostProcessor {
-    /// Run the full post-processing pipeline on raw STT text.
+    /// Run the full post-processing pipeline on raw STT text. A phrase that
+    /// speaks a code symbol or casing command is code: it also loses the
+    /// model's sentence formatting and gets its spoken numbers as digits.
     pub fn process(text: &str) -> String {
         // Routing needs the original words, including the literal escape prefix.
         if voice_commands::is_routing_phrase_with(text, |_| false) {
             return text.to_string();
         }
         let text = code_dictation::map_layout(text, remove_fillers);
-        let text = expand_symbols(&text);
-        let text = correct_tech_terms(&text);
+        let (expanded, spoken_symbol) = expand_symbols_signal(&text);
+        let code = spoken_symbol || code_dictation::has_casing_run(&expanded, STOP_WORDS);
+        // Re-expanded from the raw words so a spoken "period" outlives the
+        // model's own closing mark, which is the one dropped.
+        let expanded = if code {
+            expand_symbols(&code_dictation::drop_sentence_case(&text))
+        } else {
+            expanded
+        };
+        let text = correct_tech_terms(&expanded);
         let text = apply_casing_formatters(&text);
+        // After casing, so number words already inside an identifier stay words.
+        let text = if code {
+            spoken_numbers::to_digits(&text)
+        } else {
+            text
+        };
         code_dictation::map_layout(&text, cleanup_whitespace)
     }
 
@@ -421,11 +437,18 @@ fn is_word_boundary_end(text: &str, pos: usize) -> bool {
 static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     vec![
         // Multi-word operators (longest first)
+        // People say both "equals" and "equal"; the plural is listed first.
         ("triple equals", "==="),
+        ("triple equal", "==="),
         ("double equals", "=="),
+        ("double equal", "=="),
         ("not equals", "!="),
+        ("not equal", "!="),
         ("strict not equals", "!=="),
+        ("strict not equal", "!=="),
+        ("greater than or equals", ">="),
         ("greater than or equal", ">="),
+        ("less than or equals", "<="),
         ("less than or equal", "<="),
         ("double ampersand", "&&"),
         ("double pipe", "||"),
@@ -439,9 +462,13 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("left shift", "<<"),
         ("right shift", ">>"),
         ("plus equals", "+="),
+        ("plus equal", "+="),
         ("minus equals", "-="),
+        ("minus equal", "-="),
         ("times equals", "*="),
+        ("times equal", "*="),
         ("divide equals", "/="),
+        ("divide equal", "/="),
         ("plus plus", "++"),
         ("minus minus", "--"),
         // Brackets/parens
@@ -486,6 +513,7 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("hyphen", "-"),
         ("dash", "-"),
         ("equals", "="),
+        ("equal", "="),
         ("plus", "+"),
         ("minus", "-"),
         ("greater than", ">"),
@@ -500,6 +528,11 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
 });
 
 fn expand_symbols(text: &str) -> String {
+    expand_symbols_signal(text).0
+}
+
+/// Expand spoken symbols, also reporting whether any code symbol was spoken.
+fn expand_symbols_signal(text: &str) -> (String, bool) {
     // ASCII-lowercase keeps `lower` byte-aligned with `text` (see remove_phrase_ci);
     // spoken-symbol keys are ASCII, so a length-changing char no longer desyncs
     // the offset-indexed match and silently drops the expansion.

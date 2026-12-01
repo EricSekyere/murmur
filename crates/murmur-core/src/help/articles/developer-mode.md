@@ -92,6 +92,29 @@ the phrase. Numbers stay part of the name: "camel base 64 encode" produces
 `base64Encode`. "snake max size equals 10" produces `max_size = 10`, and
 "camel get user open paren id close paren" produces `getUser(id)`.
 
+## Code phrases and numbers
+
+A phrase that uses a code symbol or a casing keyword is treated as code.
+Sentence punctuation alone ("comma", "period") does not count, so ordinary
+sentences keep their shape. In a code phrase:
+
+- The speech model's sentence formatting is removed: the first word is not
+  capitalized and the closing full stop is dropped. "X equals thirteen"
+  produces `x = 13`, not `X = thirteen.` Say "pascal" for a type name at the
+  start, as in "pascal vec open angle T close angle" for `Vec<T>`.
+- Spoken numbers become digits, however you say them. "one hundred twenty",
+  "one hundred and twenty", "a hundred twenty", "one twenty", and
+  "one two zero" all produce `120`, as does a `120` the model already wrote.
+  "twenty-four", "nineteen eighty four", "four oh four", "twelve hundred",
+  "three point one four", and "negative five" work too.
+- Number words stay words where they read as words: inside a name
+  ("camel get one item" produces `getOneItem`, "foo underscore one" produces
+  `foo_one`), before an ordinal ("the twenty fifth"), and as the pronoun
+  ("the one", "one of them").
+
+"equals" and "equal" both produce `=`, and the same holds for their
+compound forms such as "not equal" and "greater than or equals".
+
 ## Filler removal
 
 Developer mode strips hesitations like "um" and "uh", collapses stuttered

@@ -11,4 +11,5 @@ pub mod postprocess;
     feature = "wake"
 ))]
 pub mod runtime;
+mod spoken_numbers;
 mod symbol_spacing;
