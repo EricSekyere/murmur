@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use super::code_language::CodeLanguage;
 use super::{code_dictation, spoken_numbers, symbol_spacing::SymbolWriter};
 use crate::voice_commands;
 
@@ -9,21 +10,34 @@ use crate::voice_commands;
 pub struct PostProcessor;
 
 impl PostProcessor {
-    /// Run the full post-processing pipeline on raw STT text. A phrase that
-    /// speaks a code symbol or casing command is code: it also loses the
-    /// model's sentence formatting and gets its spoken numbers as digits.
+    /// Run the full post-processing pipeline on raw STT text, with no known
+    /// programming language. See [`PostProcessor::process_in`].
     pub fn process(text: &str) -> String {
+        Self::process_in(text, None)
+    }
+
+    /// Run the full post-processing pipeline on raw STT text dictated into a
+    /// file of `language`, when known. A phrase that speaks a code symbol or
+    /// casing command, or opens with one of the language's keywords, is code:
+    /// it also loses the model's sentence formatting, and gets its spoken
+    /// letters as variables and its spoken numbers as digits.
+    pub fn process_in(text: &str, language: Option<CodeLanguage>) -> String {
         // Routing needs the original words, including the literal escape prefix.
         if voice_commands::is_routing_phrase_with(text, |_| false) {
             return text.to_string();
         }
         let text = code_dictation::map_layout(text, remove_fillers);
         let (expanded, spoken_symbol) = expand_symbols_signal(&text);
-        let code = spoken_symbol || code_dictation::has_casing_run(&expanded, STOP_WORDS);
+        let code = spoken_symbol
+            || code_dictation::has_casing_run(&expanded, STOP_WORDS)
+            || language.is_some_and(|language| language.opens_code_line(&text));
         // Re-expanded from the raw words so a spoken "period" outlives the
-        // model's own closing mark, which is the one dropped.
+        // model's own closing mark, which is the one dropped. Letters are
+        // settled before casing so "upper x" still produces its capital.
         let expanded = if code {
-            expand_symbols(&code_dictation::drop_sentence_case(&text))
+            code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(
+                &text,
+            )))
         } else {
             expanded
         };
@@ -437,6 +451,22 @@ fn is_word_boundary_end(text: &str, pos: usize) -> bool {
 static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     vec![
         // Multi-word operators (longest first)
+        // Spelled out character by character.
+        ("equals equals equals", "==="),
+        ("equal equal equal", "==="),
+        ("equals equals", "=="),
+        ("equal equal", "=="),
+        // Read as English. "equal to" alone is left out: "set x equal to five"
+        // is an assignment.
+        ("is not equal to", "!="),
+        ("is equal to", "=="),
+        ("not equal to", "!="),
+        ("is greater than or equal to", ">="),
+        ("is less than or equal to", "<="),
+        ("greater than or equal to", ">="),
+        ("less than or equal to", "<="),
+        ("is greater than", ">"),
+        ("is less than", "<"),
         // People say both "equals" and "equal"; the plural is listed first.
         ("triple equals", "==="),
         ("triple equal", "==="),

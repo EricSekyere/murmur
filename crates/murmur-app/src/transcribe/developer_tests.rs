@@ -13,8 +13,11 @@ fn finish(spoken: &str, developer_mode: bool, snippets: &CompiledSnippets) -> St
         TranscriptionProfile::Relaxed,
         2.0,
         false,
-        developer_mode,
-        true,
+        if developer_mode {
+            Formatting::Developer(None)
+        } else {
+            Formatting::Prose
+        },
         |phrase| snippets.matches(phrase),
     )
     .expect("valid dictated phrase")
@@ -135,4 +138,31 @@ fn a_hesitation_before_a_command_still_runs_it() {
     // Only the developer filler list drops "actually"; prose keeps it as a word.
     let text = finish("actually scratch that", true, &snippets);
     assert_eq!(voice_commands::parse(&text), VoiceCommand::ScratchThat);
+}
+
+#[test]
+fn the_editors_language_reaches_developer_formatting() {
+    let result = TranscriptionResult {
+        text: "For I in X.".into(),
+        processing_time_ms: 0,
+        segments: Vec::new(),
+    };
+    let finish_in = |formatting| {
+        finish_text(
+            &result,
+            TranscriptionProfile::Relaxed,
+            2.0,
+            false,
+            formatting,
+            |_| false,
+        )
+    };
+    assert_eq!(
+        finish_in(Formatting::Developer(Some(CodeLanguage::Python))).as_deref(),
+        Ok("for i in x")
+    );
+    assert_eq!(
+        finish_in(Formatting::Developer(None)).as_deref(),
+        Ok("For I in X.")
+    );
 }

@@ -175,6 +175,67 @@ pub(super) fn drop_sentence_case(text: &str) -> String {
     )
 }
 
+/// The speech model capitalizes a spoken letter ("for I in X"), but a one-letter
+/// name in code is a variable, so it is lowercased. "capital T" keeps the
+/// capital, as do type parameters inside `Name<...>`; strings and comments are
+/// prose and stay as spoken.
+pub(super) fn spoken_letters(text: &str) -> String {
+    let words = tokens(&text[..comment_start(text)]);
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0;
+    let mut generics = 0_usize;
+    let mut in_string = false;
+    let mut i = 0;
+    while let Some(word) = words.get(i) {
+        let before = &text[..word.start];
+        match word.text {
+            "\"" => in_string = !in_string,
+            "<" if before.ends_with(char::is_alphanumeric) => generics += 1,
+            ">" if !before.ends_with(['-', '=']) => generics = generics.saturating_sub(1),
+            _ => {}
+        }
+        let capitalized = words.get(i + 1).filter(|next| {
+            word.text.eq_ignore_ascii_case("capital")
+                && is_letter(next.text)
+                && horizontal_gap(&text[word.end..next.start])
+        });
+        let replacement = if in_string {
+            None
+        } else if let Some(letter) = capitalized {
+            i += 1;
+            Some((letter.end, letter.text.to_ascii_uppercase()))
+        } else if generics == 0 && is_letter(word.text) {
+            Some((word.end, word.text.to_ascii_lowercase()))
+        } else {
+            None
+        };
+        if let Some((end, letter)) = replacement {
+            out.push_str(&text[cursor..word.start]);
+            out.push_str(&letter);
+            cursor = end;
+        }
+        i += 1;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+fn is_letter(word: &str) -> bool {
+    word.len() == 1 && word.as_bytes()[0].is_ascii_alphabetic()
+}
+
+/// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or `//`.
+fn comment_start(text: &str) -> usize {
+    let hash = text
+        .match_indices('#')
+        .map(|(at, _)| at)
+        .find(|&at| !text[..at].ends_with(char::is_alphanumeric));
+    hash.into_iter()
+        .chain(text.find("//"))
+        .min()
+        .unwrap_or(text.len())
+}
+
 pub(super) fn apply_casing(text: &str, stop_words: &[&str]) -> String {
     let words = tokens(text);
     let mut out = String::with_capacity(text.len());
