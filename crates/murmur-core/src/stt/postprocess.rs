@@ -1,18 +1,41 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use super::{code_dictation, spoken_numbers, symbol_spacing::SymbolWriter};
+use crate::voice_commands;
+
 /// Post-processes STT output for developer mode: removes fillers, expands
 /// spoken symbols, corrects tech terms, and applies casing formatters.
 pub struct PostProcessor;
 
 impl PostProcessor {
-    /// Run the full post-processing pipeline on raw STT text.
+    /// Run the full post-processing pipeline on raw STT text. A phrase that
+    /// speaks a code symbol or casing command is code: it also loses the
+    /// model's sentence formatting and gets its spoken numbers as digits.
     pub fn process(text: &str) -> String {
-        let text = remove_fillers(text);
-        let text = expand_symbols(&text);
-        let text = correct_tech_terms(&text);
+        // Routing needs the original words, including the literal escape prefix.
+        if voice_commands::is_routing_phrase_with(text, |_| false) {
+            return text.to_string();
+        }
+        let text = code_dictation::map_layout(text, remove_fillers);
+        let (expanded, spoken_symbol) = expand_symbols_signal(&text);
+        let code = spoken_symbol || code_dictation::has_casing_run(&expanded, STOP_WORDS);
+        // Re-expanded from the raw words so a spoken "period" outlives the
+        // model's own closing mark, which is the one dropped.
+        let expanded = if code {
+            expand_symbols(&code_dictation::drop_sentence_case(&text))
+        } else {
+            expanded
+        };
+        let text = correct_tech_terms(&expanded);
         let text = apply_casing_formatters(&text);
-        cleanup_whitespace(&text)
+        // After casing, so number words already inside an identifier stay words.
+        let text = if code {
+            spoken_numbers::to_digits(&text)
+        } else {
+            text
+        };
+        code_dictation::map_layout(&text, cleanup_whitespace)
     }
 
     /// Prose cleanup for ordinary (non-developer) dictation: strip clear
@@ -149,7 +172,13 @@ fn remove_fillers(text: &str) -> String {
     // "like" only when preceded by comma or at sentence start
     result = remove_like_filler(&result);
 
-    result = remove_hesitations(&result);
+    result = remove_hesitations(&result, |token| {
+        // A single m can be a code identifier; prose keeps its existing policy.
+        !token
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .eq_ignore_ascii_case("m")
+            && is_hesitation(token)
+    });
     collapse_stutters(&result)
 }
 
@@ -193,7 +222,7 @@ fn remove_disfluencies(text: &str) -> String {
     let mut result = remove_parenthetical_fillers(text, PROSE_MULTI_FILLERS);
     result = remove_leading_so(&result);
     result = remove_like_filler(&result);
-    result = remove_hesitations(&result);
+    result = remove_hesitations(&result, is_hesitation);
     collapse_stutters(&result)
 }
 
@@ -202,7 +231,7 @@ fn remove_disfluencies(text: &str) -> String {
 /// letters collapsed, lowercased) and dropped if it is a pure hesitation.
 /// Answers like "uh-huh" and words like "umbrella" are single tokens that don't
 /// reduce to a hesitation, so they are kept.
-fn remove_hesitations(text: &str) -> String {
+fn remove_hesitations(text: &str, is_hesitation: impl Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     for token in text.split_whitespace() {
         if is_hesitation(token) {
@@ -408,11 +437,18 @@ fn is_word_boundary_end(text: &str, pos: usize) -> bool {
 static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     vec![
         // Multi-word operators (longest first)
+        // People say both "equals" and "equal"; the plural is listed first.
         ("triple equals", "==="),
+        ("triple equal", "==="),
         ("double equals", "=="),
+        ("double equal", "=="),
         ("not equals", "!="),
+        ("not equal", "!="),
         ("strict not equals", "!=="),
+        ("strict not equal", "!=="),
+        ("greater than or equals", ">="),
         ("greater than or equal", ">="),
+        ("less than or equals", "<="),
         ("less than or equal", "<="),
         ("double ampersand", "&&"),
         ("double pipe", "||"),
@@ -426,9 +462,13 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("left shift", "<<"),
         ("right shift", ">>"),
         ("plus equals", "+="),
+        ("plus equal", "+="),
         ("minus equals", "-="),
+        ("minus equal", "-="),
         ("times equals", "*="),
+        ("times equal", "*="),
         ("divide equals", "/="),
+        ("divide equal", "/="),
         ("plus plus", "++"),
         ("minus minus", "--"),
         // Brackets/parens
@@ -473,6 +513,7 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("hyphen", "-"),
         ("dash", "-"),
         ("equals", "="),
+        ("equal", "="),
         ("plus", "+"),
         ("minus", "-"),
         ("greater than", ">"),
@@ -487,12 +528,16 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
 });
 
 fn expand_symbols(text: &str) -> String {
+    expand_symbols_signal(text).0
+}
+
+/// Expand spoken symbols, also reporting whether any code symbol was spoken.
+fn expand_symbols_signal(text: &str) -> (String, bool) {
     // ASCII-lowercase keeps `lower` byte-aligned with `text` (see remove_phrase_ci);
     // spoken-symbol keys are ASCII, so a length-changing char no longer desyncs
     // the offset-indexed match and silently drops the expansion.
     let lower = text.to_ascii_lowercase();
-    let bytes = text.as_bytes();
-    let mut result = String::with_capacity(text.len());
+    let mut result = SymbolWriter::default();
     let mut i = 0;
 
     while i < text.len() {
@@ -504,24 +549,20 @@ fn expand_symbols(text: &str) -> String {
                 && is_word_boundary(text, i)
                 && is_word_boundary_end(text, i + slen)
             {
-                result.push_str(symbol);
+                result.push_symbol(spoken, symbol);
                 i += slen;
-                // Skip trailing space if the symbol itself isn't whitespace
-                if !symbol.trim().is_empty() && i < text.len() && bytes[i] == b' ' {
-                    i += 1;
-                }
                 matched = true;
                 break;
             }
         }
 
-        if !matched {
-            // Advance by whole UTF-8 chars; `bytes[i] as char` corrupts non-ASCII.
-            i = push_char_at(&mut result, text, i);
+        if !matched && let Some(ch) = text[i..].chars().next() {
+            result.push_char(ch);
+            i += ch.len_utf8();
         }
     }
 
-    result
+    result.finish()
 }
 
 // ─── Tech Term Correction ────────────────────────────────────────────────────
@@ -760,71 +801,10 @@ static TECH_TERMS: LazyLock<HashMap<String, &str>> = LazyLock::new(|| {
 });
 
 fn correct_tech_terms(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let mut result = Vec::with_capacity(words.len());
-    let mut i = 0;
-
-    while i < words.len() {
-        let mut matched = false;
-
-        // Try 3-word window
-        if i + 2 < words.len() {
-            let key = format!(
-                "{} {} {}",
-                words[i].to_lowercase(),
-                words[i + 1].to_lowercase(),
-                words[i + 2].to_lowercase()
-            );
-            // Strip trailing punctuation for lookup
-            let (lookup, suffix) = strip_trailing_punct(&key);
-            if let Some(&replacement) = TECH_TERMS.get(&lookup) {
-                result.push(format!("{}{}", replacement, suffix));
-                i += 3;
-                matched = true;
-            }
-        }
-
-        // Try 2-word window
-        if !matched && i + 1 < words.len() {
-            let key = format!(
-                "{} {}",
-                words[i].to_lowercase(),
-                words[i + 1].to_lowercase()
-            );
-            let (lookup, suffix) = strip_trailing_punct(&key);
-            if let Some(&replacement) = TECH_TERMS.get(&lookup) {
-                result.push(format!("{}{}", replacement, suffix));
-                i += 2;
-                matched = true;
-            }
-        }
-
-        // Try 1-word
-        if !matched {
-            let lower = words[i].to_lowercase();
-            let (lookup, suffix) = strip_trailing_punct(&lower);
-            if let Some(&replacement) = TECH_TERMS.get(&lookup) {
-                result.push(format!("{}{}", replacement, suffix));
-            } else {
-                result.push(words[i].to_string());
-            }
-            i += 1;
-        }
-    }
-
-    result.join(" ")
-}
-
-/// Strip trailing punctuation for lookup, returning (clean, suffix).
-fn strip_trailing_punct(s: &str) -> (String, &str) {
-    let trimmed = s.trim_end_matches(['.', ',', ';', ':', '!', '?']);
-    let suffix_start = trimmed.len();
-    (trimmed.to_string(), &s[suffix_start..])
+    code_dictation::correct_terms(text, &TECH_TERMS)
 }
 
 // ─── Casing Formatters ───────────────────────────────────────────────────────
-
-const CASING_KEYWORDS: &[&str] = &["camel", "snake", "pascal", "kebab", "upper"];
 
 const STOP_WORDS: &[&str] = &[
     "and", "then", "or", "but", "the", "a", "an", "to", "in", "on", "for", "with", "from", "that",
@@ -832,48 +812,7 @@ const STOP_WORDS: &[&str] = &[
 ];
 
 fn apply_casing_formatters(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let mut result: Vec<String> = Vec::with_capacity(words.len());
-    let mut i = 0;
-
-    while i < words.len() {
-        let lower = words[i].to_lowercase();
-
-        if let Some(format_kind) = CASING_KEYWORDS.iter().find(|&&kw| kw == lower) {
-            // Collect words until next casing keyword, stop word, or end
-            let mut collected: Vec<String> = Vec::new();
-            i += 1;
-            while i < words.len() {
-                let w_lower = words[i].to_lowercase();
-                if CASING_KEYWORDS.contains(&w_lower.as_str()) {
-                    break;
-                }
-                if STOP_WORDS.contains(&w_lower.as_str()) {
-                    break;
-                }
-                collected.push(w_lower);
-                i += 1;
-            }
-
-            if collected.is_empty() {
-                // No words to format — emit the keyword as-is
-                result.push(words[i - 1].to_string());
-                // i was already incremented past the keyword above,
-                // but since collected is empty, we didn't increment further.
-                // Actually we need to re-check: i was incremented at "i += 1" after
-                // finding the keyword. Then the while loop didn't run because
-                // the next word is a stop word or casing keyword or we're at end.
-                // So i is already correct.
-            } else {
-                result.push(apply_case(format_kind, &collected));
-            }
-        } else {
-            result.push(words[i].to_string());
-            i += 1;
-        }
-    }
-
-    result.join(" ")
+    code_dictation::apply_casing(text, STOP_WORDS)
 }
 
 /// `pub(crate)` so parameterized snippet transforms reuse the exact casing
@@ -984,9 +923,9 @@ mod tests {
         assert_eq!(expand_symbols("中equals"), "中equals");
         assert_eq!(expand_symbols("édot"), "édot");
         // A real boundary next to non-ASCII text must still expand, exactly
-        // as it does between ASCII words (the expander eats the trailing space).
-        assert_eq!(expand_symbols("ab equals c"), "ab =c");
-        assert_eq!(expand_symbols("中文 equals 文"), "中文 =文");
+        // as it does between ASCII words.
+        assert_eq!(expand_symbols("ab equals c"), "ab = c");
+        assert_eq!(expand_symbols("中文 equals 文"), "中文 = 文");
 
         // Developer mode, not prose: the prose filler list deliberately keeps
         // "actually", so process_prose would leave this alone either way.
@@ -1192,12 +1131,12 @@ mod tests {
 
     #[test]
     fn symbol_parens() {
-        assert_eq!(expand_symbols("open paren x close paren"), "(x )");
+        assert_eq!(expand_symbols("open paren x close paren"), "(x)");
     }
 
     #[test]
     fn symbol_triple_equals() {
-        assert_eq!(expand_symbols("x triple equals y"), "x ===y");
+        assert_eq!(expand_symbols("x triple equals y"), "x === y");
     }
 
     #[test]
@@ -1208,7 +1147,7 @@ mod tests {
 
     #[test]
     fn symbol_fat_arrow() {
-        assert_eq!(expand_symbols("fat arrow function"), "=>function");
+        assert_eq!(expand_symbols("fat arrow function"), "=> function");
     }
 
     #[test]
@@ -1219,7 +1158,7 @@ mod tests {
             "café déjà vu Iñtërnatização 日本語 🚀"
         );
         // A symbol still expands and the surrounding accents survive.
-        assert_eq!(expand_symbols("café equals déjà"), "café =déjà");
+        assert_eq!(expand_symbols("café equals déjà"), "café = déjà");
     }
 
     // ── Casing formatters ────────────────────────────────────────────────
@@ -1297,7 +1236,7 @@ mod tests {
     fn full_pipeline_symbols() {
         let input = "open paren x close paren triple equals y";
         let result = PostProcessor::process(input);
-        assert_eq!(result, "(x )===y");
+        assert_eq!(result, "(x) === y");
     }
 
     #[test]

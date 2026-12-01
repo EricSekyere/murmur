@@ -186,11 +186,17 @@ where
 }
 
 /// Normalize model output: drop a conversational lead-in the model may emit
-/// despite the system prompt, then trim wrapping quotes and whitespace.
+/// despite the system prompt, then unwrap a quoted sentence and trim whitespace.
 #[cfg(any(test, feature = "llm"))]
 fn clean_output(raw: &str) -> String {
     let text = strip_preamble(raw.trim());
-    strip_wrapping_quotes(text).trim().to_string()
+    let inner = strip_wrapping_quotes(text);
+    // Quotes around a whole sentence are packaging; around anything else they may be a code literal.
+    if inner.contains(char::is_whitespace) && inner.ends_with(['.', '!', '?']) {
+        inner.trim().to_string()
+    } else {
+        text.to_string()
+    }
 }
 
 /// Openers a lead-in starts with ("Sure, here is the rewritten text:").
@@ -410,6 +416,29 @@ mod tests {
             clean_output("Sure, here is the rewritten text:\n\"Hello world.\""),
             "Hello world."
         );
+    }
+
+    #[test]
+    fn clean_output_unwraps_a_quoted_prose_reply_without_a_preamble() {
+        assert_eq!(
+            clean_output("\"Dear team, we ship Friday.\""),
+            "Dear team, we ship Friday."
+        );
+        assert_eq!(
+            clean_output("\u{201C}Can we ship Friday?\u{201D}"),
+            "Can we ship Friday?"
+        );
+    }
+
+    #[test]
+    fn clean_output_preserves_code_literals() {
+        for literal in ["'john'", "\"john\"", "`john`", "'hello world'", "\"\""] {
+            assert_eq!(clean_output(literal), literal);
+            assert_eq!(
+                clean_output(&format!("Sure, here is the rewritten text:\n{literal}")),
+                literal
+            );
+        }
     }
 
     #[test]

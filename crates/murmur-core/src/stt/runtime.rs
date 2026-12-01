@@ -4,26 +4,32 @@ use std::sync::OnceLock;
 
 const ORT_VERSION: &str = "1.23.0";
 
-/// Pinned SHA256 of the ONNX Runtime release archive for this platform. These
-/// are immutable GitHub release assets, so the hashes are stable. Every target
+/// Murmur's own releases host the archives: microsoft/onnxruntime's GitHub
+/// releases disappeared in November 2026. `scripts/repackage_ort.py` rebuilds
+/// them from Microsoft's NuGet package with the same names and layout and
+/// prints the pins below; each version lives on a release tagged `ort-v<version>`.
+const ORT_RELEASE_URL: &str = "https://github.com/EricSekyere/murmur/releases/download";
+
+/// Pinned SHA256 of the ONNX Runtime release archive for this platform. The
+/// repackaging is deterministic, so the hashes are stable. Every target
 /// `download_url()` can fetch is pinned so the checksum gate never degrades to
 /// a warning; keep these in step with `download_url()` and re-pin on every
 /// ORT_VERSION bump.
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-const ORT_ARCHIVE_SHA256: &str = "72c23470310ec79a7d42d27fe9d257e6c98540c73fa5a1db1f67f538c6c16f2f";
+const ORT_ARCHIVE_SHA256: &str = "b35b801c2eca01a6ae8700159ae8ff0ba38fcdf3ba831e0a3216a3c81df30563";
 
 #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-const ORT_ARCHIVE_SHA256: &str = "097352d00a398097db2db7a33ea015cf725cac5d5b95b48bf8eff0cd154d3621";
+const ORT_ARCHIVE_SHA256: &str = "efbf6f1ebfebd7a5c517680c636fe1935dfd2803e98936ce231f56fedc2b663b";
 
 // The osx-universal2 archive covers both Apple Silicon and Intel.
 #[cfg(target_os = "macos")]
-const ORT_ARCHIVE_SHA256: &str = "5e4365fb4a05aef353f6232b9a1848f37e608c421c9227e9224572205c0cfc08";
+const ORT_ARCHIVE_SHA256: &str = "b5e4aeafe68b20fafd55835be3bce3f4f8643790ed5ca1a22acea56acaec210a";
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const ORT_ARCHIVE_SHA256: &str = "b6deea7f2e22c10c043019f294a0ea4d2a6c0ae52a009c34847640db75ec5580";
+const ORT_ARCHIVE_SHA256: &str = "3c5856f5b9f5373e1a17e8690994c7130934b91091b40be4f5545dd2c6dcb0b6";
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const ORT_ARCHIVE_SHA256: &str = "0b9f47d140411d938e47915824d8daaa424df95a88b5f1fc843172a75168f7a0";
+const ORT_ARCHIVE_SHA256: &str = "3b891075514bd99d2eda339f0ed71e170905f91c63dc349bea501b1c97449ac9";
 
 #[cfg(not(any(
     all(target_os = "windows", target_arch = "x86_64"),
@@ -53,7 +59,7 @@ fn download_url() -> String {
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
     {
         format!(
-            "https://github.com/microsoft/onnxruntime/releases/download/v{v}/onnxruntime-win-x64-{v}.zip",
+            "{ORT_RELEASE_URL}/ort-v{v}/onnxruntime-win-x64-{v}.zip",
             v = ORT_VERSION
         )
     }
@@ -61,7 +67,7 @@ fn download_url() -> String {
     #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
     {
         format!(
-            "https://github.com/microsoft/onnxruntime/releases/download/v{v}/onnxruntime-win-arm64-{v}.zip",
+            "{ORT_RELEASE_URL}/ort-v{v}/onnxruntime-win-arm64-{v}.zip",
             v = ORT_VERSION
         )
     }
@@ -69,7 +75,7 @@ fn download_url() -> String {
     #[cfg(target_os = "macos")]
     {
         format!(
-            "https://github.com/microsoft/onnxruntime/releases/download/v{v}/onnxruntime-osx-universal2-{v}.tgz",
+            "{ORT_RELEASE_URL}/ort-v{v}/onnxruntime-osx-universal2-{v}.tgz",
             v = ORT_VERSION
         )
     }
@@ -77,7 +83,7 @@ fn download_url() -> String {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
         format!(
-            "https://github.com/microsoft/onnxruntime/releases/download/v{v}/onnxruntime-linux-x64-{v}.tgz",
+            "{ORT_RELEASE_URL}/ort-v{v}/onnxruntime-linux-x64-{v}.tgz",
             v = ORT_VERSION
         )
     }
@@ -85,7 +91,7 @@ fn download_url() -> String {
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     {
         format!(
-            "https://github.com/microsoft/onnxruntime/releases/download/v{v}/onnxruntime-linux-aarch64-{v}.tgz",
+            "{ORT_RELEASE_URL}/ort-v{v}/onnxruntime-linux-aarch64-{v}.tgz",
             v = ORT_VERSION
         )
     }

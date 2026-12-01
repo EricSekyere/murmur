@@ -4,10 +4,8 @@
 //! casing keywords found inline in free dictation (bounded by stop words).
 //! Here a command-mode caller already holds a whole spoken phrase such as
 //! "snake hello world" and wants everything after the style word formatted.
-//! Reuses `capitalize` from postprocess; the split/join logic is new because
-//! postprocess's formatter is private, string-keyed, lacks the Constant and
-//! Dot styles, and its inline-scan stop-word semantics do not apply to a
-//! whole-phrase command.
+//! Inline dictation shares `format_identifier` after bounding its casing run;
+//! whole-phrase commands also support Constant and Dot styles.
 
 use crate::stt::postprocess::capitalize;
 

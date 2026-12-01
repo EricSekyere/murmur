@@ -22,7 +22,7 @@ fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-url="https://github.com/microsoft/onnxruntime/releases/download/v${version}/onnxruntime-osx-universal2-${version}.tgz"
+url="https://github.com/EricSekyere/murmur/releases/download/ort-v${version}/onnxruntime-osx-universal2-${version}.tgz"
 curl -fsSL --retry 3 -o "$tmp/ort.tgz" "$url"
 echo "${sha256}  $tmp/ort.tgz" | shasum -a 256 -c -
 

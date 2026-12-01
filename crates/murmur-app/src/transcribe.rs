@@ -10,6 +10,8 @@ use tauri::Manager;
 
 use crate::state::{AppState, emit_transcription_diagnostic, emit_transcription_error};
 
+#[cfg(test)]
+mod developer_tests;
 mod preparation;
 use preparation::PreparedAudio;
 pub(crate) use preparation::prepare_audio;
@@ -231,6 +233,13 @@ fn transcribe_with(
         non_english,
         developer_mode,
         clean_speech,
+        |phrase| {
+            state
+                .snippets
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .matches(phrase)
+        },
     ) {
         Ok(text) => text,
         Err(reason) => return reject(app, &state, reason, &prepared, Some(&result.text), context),
@@ -477,6 +486,7 @@ fn finish_text(
     non_english: bool,
     developer_mode: bool,
     clean_speech: bool,
+    would_expand: impl Fn(&str) -> bool,
 ) -> Result<String, &'static str> {
     let limits = ProfileLimits::for_profile(profile);
     if let Some(reason) = quality_reject_reason(result, &limits, duration_secs, non_english) {
@@ -487,7 +497,7 @@ fn finish_text(
     if let Some(reason) = hallucination_reason(&result.text, profile, non_english) {
         return Err(reason);
     }
-    let text = postprocess_text(result, developer_mode, clean_speech);
+    let text = postprocess_text(result, developer_mode, clean_speech, would_expand);
     if text.is_empty() {
         return Err("empty_after_postprocess");
     }
@@ -501,6 +511,7 @@ fn postprocess_text(
     result: &TranscriptionResult,
     developer_mode: bool,
     clean_speech: bool,
+    would_expand: impl Fn(&str) -> bool,
 ) -> String {
     let raw = &result.text;
     // Contain any post-processing panic (e.g. a Unicode-slicing bug on a model's
@@ -508,8 +519,10 @@ fn postprocess_text(
     // transcript instead of taking down the recording. The user's words land
     // either way.
     let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if murmur_core::voice_commands::is_routing_phrase_with(raw, &would_expand) {
+            return raw.clone();
+        }
         if developer_mode {
-            // Developer mode runs the full pipeline (symbols, tech terms, casing).
             PostProcessor::process(raw)
         } else if clean_speech {
             // Ordinary dictation gets prose-safe cleanup only.
@@ -921,6 +934,7 @@ mod tests {
                 false,
                 true,
                 false,
+                |_| false,
             )
             .expect("explicit spoken symbols are code");
             assert_eq!(text, PostProcessor::process(words));
@@ -942,7 +956,8 @@ mod tests {
                 2.0,
                 false,
                 true,
-                false
+                false,
+                |_| false,
             )
             .is_err()
         );
@@ -982,7 +997,8 @@ mod tests {
                 2.0,
                 false,
                 false,
-                true
+                true,
+                |_| false,
             ),
             Err("hallucination_exact")
         );

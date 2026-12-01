@@ -18,6 +18,11 @@ listen('update-none', () => {
   showToast('Murmur is up to date', 'success');
 });
 
+// A dev build never offers a release, so a requested check says why.
+listen('update-disabled', () => {
+  showToast('Updates are off in dev builds', 'info');
+});
+
 // Update check failed (offline or feed unreachable): note it gently, once.
 listen('update-check-failed', () => {
   console.warn('Update check failed; updates may not be reaching this install.');

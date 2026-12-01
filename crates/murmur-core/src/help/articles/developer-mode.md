@@ -48,6 +48,27 @@ Many more work the same way: "pipe" and "double pipe", "backtick",
 Multi-word symbols are matched first, so longer phrases win over shorter
 ones.
 
+Joiners attach on both sides: "foo underscore bar" becomes `foo_bar`,
+"console dot log" becomes `console.log`, and "foo double colon bar" becomes
+`foo::bar`. Binary operators have spaces: "ab equals c" becomes `ab = c`.
+Parentheses and square brackets attach to the preceding identifier and their
+contents; closing brackets, commas, semicolons, colons, and "period" attach
+to the preceding text. "open paren x close paren" becomes `(x)`.
+Quotes pair within each phrase: "single quote john single quote" becomes
+`'john'`, with the same behavior for double quotes and backticks.
+
+"Dash" and "hyphen" join words; "minus" is a spaced subtraction operator.
+"Star" and "asterisk" are spaced multiplication operators.
+"Slash" and "forward slash" join path components, as in `src/lib`.
+"Open angle" and "close angle" form brackets (`Vec<T>`); "less than" and
+"greater than" are spaced comparison operators.
+
+Within a phrase, "new line" and "tab" preserve line breaks and tabs.
+Whole-phrase editing commands such as "new line",
+"new paragraph", and "press tab", plus snippet triggers, still work as
+they do outside developer mode. Prefix a command or snippet with "literally"
+to type its words instead: "literally new line" types `new line`.
+
 ## Casing commands
 
 Casing keywords reformat the words that follow them.
@@ -60,8 +81,39 @@ Casing keywords reformat the words that follow them.
 | "kebab my component" | `my-component` |
 | "upper max retries" | `MAX_RETRIES` |
 
+An optional "case" is accepted after the style: "camel case get user name"
+also produces `getUserName`. Existing camel boundaries are respected:
+"snake use state" produces `use_state`, while "camel use state" produces
+`useState`.
+
 The keyword collects words until the next casing keyword, a stop word (like
-"and" or "the"), or the end of the phrase.
+"and" or "the"), a symbol, punctuation, a line break, a tab, or the end of
+the phrase. Numbers stay part of the name: "camel base 64 encode" produces
+`base64Encode`. "snake max size equals 10" produces `max_size = 10`, and
+"camel get user open paren id close paren" produces `getUser(id)`.
+
+## Code phrases and numbers
+
+A phrase that uses a code symbol or a casing keyword is treated as code.
+Sentence punctuation alone ("comma", "period") does not count, so ordinary
+sentences keep their shape. In a code phrase:
+
+- The speech model's sentence formatting is removed: the first word is not
+  capitalized and the closing full stop is dropped. "X equals thirteen"
+  produces `x = 13`, not `X = thirteen.` Say "pascal" for a type name at the
+  start, as in "pascal vec open angle T close angle" for `Vec<T>`.
+- Spoken numbers become digits, however you say them. "one hundred twenty",
+  "one hundred and twenty", "a hundred twenty", "one twenty", and
+  "one two zero" all produce `120`, as does a `120` the model already wrote.
+  "twenty-four", "nineteen eighty four", "four oh four", "twelve hundred",
+  "three point one four", and "negative five" work too.
+- Number words stay words where they read as words: inside a name
+  ("camel get one item" produces `getOneItem`, "foo underscore one" produces
+  `foo_one`), before an ordinal ("the twenty fifth"), and as the pronoun
+  ("the one", "one of them").
+
+"equals" and "equal" both produce `=`, and the same holds for their
+compound forms such as "not equal" and "greater than or equals".
 
 ## Filler removal
 
@@ -69,6 +121,11 @@ Developer mode strips hesitations like "um" and "uh", collapses stuttered
 function words ("the the" to "the"), and drops fillers such as "you know",
 "basically", "actually", and "literally". The result is cleaner
 code-oriented text without you trailing off.
+
+A leading "literally" that escapes a command or snippet is preserved until
+routing, even when the model inserts a comma after it. A single-letter `m`
+is kept as an identifier; elongated hesitations such as "mm" and "mmm" are
+still removed.
 
 ## Clean up speech for prose
 
