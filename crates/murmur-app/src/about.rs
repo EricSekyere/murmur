@@ -85,6 +85,12 @@ pub(crate) fn is_dev_build(app: &tauri::AppHandle) -> bool {
     app.config().identifier.ends_with(".dev")
 }
 
+/// Any build that is not the shipping artifact. build.sh's local builds are
+/// optimised, so the identifier decides as well as the profile.
+pub(crate) fn is_local_build(app: &tauri::AppHandle) -> bool {
+    cfg!(debug_assertions) || is_dev_build(app)
+}
+
 pub(crate) fn display_name(app: &tauri::AppHandle) -> &'static str {
     if is_dev_build(app) {
         "Murmur Dev"
