@@ -1,3 +1,4 @@
+use murmur_core::stt::code_language::CodeLanguage;
 use murmur_core::stt::postprocess::PostProcessor;
 use murmur_core::voice_commands::{self, VoiceCommand};
 
@@ -308,4 +309,84 @@ fn number_words_inside_identifiers_stay_words() {
         PostProcessor::process("foo underscore one equals two"),
         "foo_one = 2"
     );
+}
+
+#[test]
+fn in_a_known_language_a_keyword_starts_code() {
+    let python = Some(CodeLanguage::Python);
+    for (spoken, expected) in [
+        ("For I in X.", "for i in x"),
+        ("For I in range ten colon.", "for i in range 10:"),
+        ("While count less than ten colon", "while count < 10:"),
+        ("Return zero.", "return 0"),
+        ("Def main open paren close paren colon", "def main():"),
+    ] {
+        assert_eq!(
+            PostProcessor::process_in(spoken, python),
+            expected,
+            "{spoken}"
+        );
+    }
+    let js = Some(CodeLanguage::JavaScript);
+    assert_eq!(PostProcessor::process_in("Return zero.", js), "return 0");
+    // Prose in a code file, and keywords of other languages, stay prose.
+    assert_eq!(
+        PostProcessor::process_in("Hello there.", python),
+        "Hello there."
+    );
+    assert_eq!(PostProcessor::process_in("Const x.", python), "Const x.");
+    // Without a language nothing changes for a symbol-free phrase.
+    assert_eq!(PostProcessor::process("For I in X."), "For I in X.");
+}
+
+#[test]
+fn spoken_comparisons_become_operators() {
+    for (spoken, expected) in [
+        ("In T if T equals equals two.", "in t if t == 2"),
+        ("x equals equals equals y", "x === y"),
+        ("x equal equal y", "x == y"),
+        ("If T is equal to two", "if t == 2"),
+        ("if x is not equal to y", "if x != y"),
+        ("if x not equal to y", "if x != y"),
+        ("if x greater than or equal to y", "if x >= y"),
+        ("if x less than or equal to y", "if x <= y"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn code_phrases_lowercase_spoken_letters_unless_capital_is_said() {
+    for (spoken, expected) in [
+        (
+            "For open paren let I equals zero semicolon I less than ten semicolon I plus plus close paren",
+            "for(let i = 0; i < 10; i++)",
+        ),
+        ("x equals capital T", "x = T"),
+        ("Vec open angle T close angle", "vec<T>"),
+        ("upper x equals one", "X = 1"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+    assert_eq!(PostProcessor::process("I like X."), "I like X.");
+}
+
+#[test]
+fn comments_and_strings_keep_the_letters_as_spoken() {
+    for (spoken, expected) in [
+        ("x equals one hash I fixed X.", "x = 1 #I fixed X"),
+        ("slash slash I fixed X", "//I fixed X"),
+        (
+            "print open paren double quote I am X double quote close paren",
+            "print(\"I am X\")",
+        ),
+        ("let s equals C sharp", "let s = C#"),
+        ("HashMap open angle K comma V close angle", "HashMap<K, V>"),
+        (
+            "pascal box open angle dyn pascal fn open paren T close paren thin arrow U close angle",
+            "Box<dyn Fn(T) -> U>",
+        ),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
 }

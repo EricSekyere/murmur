@@ -96,12 +96,26 @@ the phrase. Numbers stay part of the name: "camel base 64 encode" produces
 
 A phrase that uses a code symbol or a casing keyword is treated as code.
 Sentence punctuation alone ("comma", "period") does not count, so ordinary
-sentences keep their shape. In a code phrase:
+sentences keep their shape.
+
+On Windows, Murmur also reads the open file's language from the window title
+of VS Code and its forks (Cursor, Windsurf, VSCodium), Sublime Text,
+Notepad++, and the JetBrains IDEs. In a Python, JavaScript, TypeScript, Rust,
+Go, or Java file, a phrase that opens with one of the language's keywords is
+code too, so "for i in x" needs no symbol. A phrase that reads as an English
+sentence, such as "If the tests fail, fix them", stays a sentence, so the
+editor's chat panel is unaffected.
+
+In a code phrase:
 
 - The speech model's sentence formatting is removed: the first word is not
   capitalized and the closing full stop is dropped. "X equals thirteen"
   produces `x = 13`, not `X = thirteen.` Say "pascal" for a type name at the
   start, as in "pascal vec open angle T close angle" for `Vec<T>`.
+- Spoken letters are variables, so "for I in X" produces `for i in x`. Say
+  "capital" for an uppercase letter: "x equals capital T" produces `x = T`.
+  Type parameters inside angle brackets keep their capital (`Vec<T>`), and
+  comments and strings keep the letters as spoken.
 - Spoken numbers become digits, however you say them. "one hundred twenty",
   "one hundred and twenty", "a hundred twenty", "one twenty", and
   "one two zero" all produce `120`, as does a `120` the model already wrote.
@@ -114,6 +128,9 @@ sentences keep their shape. In a code phrase:
 
 "equals" and "equal" both produce `=`, and the same holds for their
 compound forms such as "not equal" and "greater than or equals".
+Comparisons can also be spoken character by character or as English:
+"equals equals" and "is equal to" produce `==`, "is not equal to" produces
+`!=`, and "is greater than or equal to" produces `>=`.
 
 ## Filler removal
 
