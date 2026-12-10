@@ -3,7 +3,9 @@
 Developer mode post-processes your transcription for programming: it
 corrects tech terms, expands spoken symbols, removes fillers, and adds
 casing commands. Turn it on in Settings under Developer Mode. A DEV badge
-shows when it is active.
+shows when it is active. Once you dictate into a file of a known language,
+the badge names it, as in DEV · PY, so you can see which language's rules
+your last phrase followed.
 
 ## Tech term correction
 
@@ -180,8 +182,9 @@ Developer mode guesses, phrase by phrase, whether you are dictating code.
 When you know you are, press [[Ctrl+Shift+Comma]] or choose **Dictation >
 Code Mode** to turn on code mode. A CODE tag sits on the floating pill and a
 "Code mode" badge shows in the main window until you turn it off the same
-way. Code mode works whether or not developer mode is on, and it is off again
-after Murmur restarts. While command mode is on, phrases are commands.
+way; both name the language of your last phrase (CODE · PY). Code mode works
+whether or not developer mode is on, and it is off again after Murmur
+restarts. While command mode is on, phrases are commands.
 
 In code mode:
 

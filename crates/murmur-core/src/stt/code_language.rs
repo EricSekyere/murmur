@@ -214,6 +214,30 @@ impl CodeLanguage {
             .find_map(|ext| Self::from_extension(&ext))
     }
 
+    /// The language's name, for screen readers: "Python".
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Python => "Python",
+            Self::JavaScript => "JavaScript",
+            Self::TypeScript => "TypeScript",
+            Self::Rust => "Rust",
+            Self::Go => "Go",
+            Self::Java => "Java",
+        }
+    }
+
+    /// A short label for a badge: "PY".
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Python => "PY",
+            Self::JavaScript => "JS",
+            Self::TypeScript => "TS",
+            Self::Rust => "RS",
+            Self::Go => "GO",
+            Self::Java => "JAVA",
+        }
+    }
+
     fn from_extension(ext: &str) -> Option<Self> {
         EXTENSIONS
             .iter()
