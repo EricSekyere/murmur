@@ -511,3 +511,29 @@ fn a_keyword_never_runs_into_a_dunder_name() {
         assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
     }
 }
+
+#[test]
+fn a_casing_word_after_an_article_is_english() {
+    for sentence in [
+        "She went up to the upper floor again.",
+        "He rode on a camel because he was tired.",
+        "Use the snake case style here.",
+        "Her upper lip trembled.",
+        "A big rattler or a garter snake is all the same to them.",
+    ] {
+        assert_eq!(PostProcessor::process(sentence), sentence);
+    }
+    assert_eq!(PostProcessor::process("upper max retries"), "MAX_RETRIES");
+    assert_eq!(
+        PostProcessor::process("x equals camel get user"),
+        "x = getUser"
+    );
+}
+
+#[test]
+fn a_one_word_casing_run_does_not_make_a_sentence_code() {
+    assert_eq!(
+        PostProcessor::process("Famous snake killers, a garter snake is all the same."),
+        "Famous killers, a garter snake is all the same."
+    );
+}

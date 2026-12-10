@@ -220,15 +220,40 @@ fn case_words(
 fn casing_keyword(text: &str, token: &Token<'_>) -> Option<CaseStyle> {
     let member = text[..token.start].ends_with('.');
     let attached = joined_after(text, token) || (joined_before(text, token) && !member);
-    case_style(token.text).filter(|_| !attached)
+    case_style(token.text).filter(|_| !attached && !after_determiner(text, token))
 }
 
-/// Whether a casing keyword in `text` would format at least one word.
+/// Words that introduce a noun: "the upper floor", "a camel driver" and "the
+/// snake case style" use the casing words as English, never as commands.
+const DETERMINERS: &[&str] = &[
+    "the", "a", "an", "this", "that", "these", "those", "my", "your", "his", "her", "its", "our",
+    "their",
+];
+
+fn after_determiner(text: &str, token: &Token<'_>) -> bool {
+    let before = &text[..token.start];
+    let word_end = before.trim_end_matches(' ');
+    word_end.len() < before.len()
+        && word_end
+            .rsplit(|ch: char| !ch.is_alphanumeric())
+            .next()
+            .is_some_and(|word| {
+                DETERMINERS
+                    .iter()
+                    .any(|determiner| determiner.eq_ignore_ascii_case(word))
+            })
+}
+
+/// Whether a casing keyword in `text` would reshape a name. A single word
+/// under camel, snake or kebab comes out as spoken, so "famous snake killers"
+/// is no sign of code.
 pub(super) fn has_casing_run(text: &str, stop_words: &[&str]) -> bool {
     let words = tokens(text);
     (0..words.len()).any(|i| {
-        casing_keyword(text, &words[i]).is_some()
-            && !case_words(text, &words, i, stop_words, false).is_empty()
+        casing_keyword(text, &words[i]).is_some_and(|style| {
+            let run = case_words(text, &words, i, stop_words, false).len();
+            run > 1 || (run == 1 && matches!(style, CaseStyle::Pascal | CaseStyle::Constant))
+        })
     })
 }
 

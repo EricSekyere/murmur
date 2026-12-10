@@ -103,7 +103,9 @@ stay part of the name: "camel base 64 encode" produces `base64Encode`. "snake ma
 After "dot", a casing keyword names the member: "items dot camel for each"
 produces `items.forEach`. In a code phrase a name may start with "is", "on",
 "to", "for", "with" or "from", so "camel is valid equals true" produces
-`isValid = true`.
+`isValid = true`. After "the", "a" or a word like "my" or "her", the casing
+words are plain English: "the upper floor" and "a camel driver" stay as
+spoken.
 
 ## Code phrases and numbers
 
