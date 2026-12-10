@@ -26,9 +26,9 @@ x equals negative five => x = -5
 pi equals three point one four => pi = 3.14
 snake max size equals {ten|10} => max_size = 10
 code: max size equals ten => max_size = 10
-gap: x equals true => x = True
-gap: done equals false => done = False
-gap: x equals none => x = None
+x equals true => x = True
+done equals false => done = False
+x equals none => x = None
 name equals double quote john double quote => name = "john"
 x comma y equals y comma x => x, y = y, x
 
@@ -36,13 +36,13 @@ x comma y equals y comma x => x, y = y, x
 y equals x plus one => y = x + 1
 y equals x minus one => y = x - 1
 y equals x {star|asterisk} two => y = x * 2
-gap: y equals x times two => y = x * 2
-gap: y equals x divided by two => y = x / 2
+y equals x times two => y = x * 2
+y equals x divided by two => y = x / 2
 gap: y equals x slash two => y = x / 2
 y equals x percent two => y = x % 2
-gap: y equals x {mod|modulo} two => y = x % 2
-gap: y equals x to the power of two => y = x ** 2
-gap: y equals x double star two => y = x ** 2
+y equals x {mod|modulo} two => y = x % 2
+y equals x to the power of two => y = x ** 2
+y equals x double star two => y = x ** 2
 
 ## comparisons
 if x {greater than|is greater than} {ten|10} colon => if x > 10:
@@ -55,35 +55,35 @@ if x and y colon => if x and y:
 if x or y colon => if x or y:
 if not done colon => if not done:
 if x in items colon => if x in items:
-gap: if x is none colon => if x is None:
-gap: if x is not none colon => if x is not None:
+if x is none colon => if x is None:
+if x is not none colon => if x is not None:
 elif x less than zero colon => elif x < 0:
 else colon => else:
-gap: if x greater than ten => if x > 10:
+if x greater than ten => if x > 10:
 
 ## loops
 for i in x colon => for i in x:
 for item in items colon => for item in items:
-gap: for i in x => for i in x:
+for i in x => for i in x:
 for i in range open paren {ten|10} close paren colon => for i in range(10):
 gap: for i in range {ten|10} colon => for i in range(10):
 gap: for i in range of ten colon => for i in range(10):
 for index comma value in enumerate open paren items close paren colon => for index, value in enumerate(items):
 for key comma value in d dot items open paren close paren colon => for key, value in d.items():
 while count less than ten colon => while count < 10:
-gap: while true colon => while True:
+while true colon => while True:
 code: break => break
 code: continue => continue
 
 ## functions
 def main open paren close paren colon => def main():
 def add open paren a comma b close paren colon => def add(a, b):
-gap: def main colon => def main():
+def main colon => def main():
 gap: def add a comma b colon => def add(a, b):
 return x plus y => return x + y
 return {zero|0} => return 0
-gap: return true => return True
-gap: return none => return None
+return true => return True
+return none => return None
 print open paren x close paren => print(x)
 gap: print x => print(x)
 print open paren double quote hello double quote close paren => print("hello")
@@ -94,13 +94,13 @@ await sleep open paren one close paren => await sleep(1)
 
 ## classes and attributes
 class pascal user colon => class User:
-gap: class user colon => class User:
+code: class user colon => class User:
 class pascal user open paren pascal base close paren colon => class User(Base):
 self dot name equals name => self.name = name
 def underscore underscore init underscore underscore open paren self close paren colon => def __init__(self):
 items dot append open paren x close paren => items.append(x)
 return self dot name => return self.name
-gap: at property => @property
+code: at property => @property
 
 ## imports
 import os => import os
@@ -113,7 +113,7 @@ from typing import pascal list => from typing import List
 ## collections
 x equals open bracket one comma two comma three close bracket => x = [1, 2, 3]
 x equals open bracket close bracket => x = []
-gap: x equals empty list => x = []
+x equals empty list => x = []
 d equals open brace close brace => d = {}
 d equals open brace double quote a double quote colon one close brace => d = {"a": 1}
 first equals items open bracket zero close bracket => first = items[0]
@@ -123,7 +123,7 @@ n equals len open paren items close paren => n = len(items)
 ## exceptions and context managers
 try colon => try:
 except pascal value error colon => except ValueError:
-gap: except value error colon => except ValueError:
+code: except value error colon => except ValueError:
 except pascal value error as e colon => except ValueError as e:
 raise pascal value error open paren close paren => raise ValueError()
 finally colon => finally:
@@ -132,11 +132,11 @@ assert x greater than zero => assert x > 0
 code: pass => pass
 
 ## comments and strings
-gap: hash todo fix this => # todo fix this
-gap: x equals one hash default value => x = 1  # default value
-gap: comment fix this later => # fix this later
+hash todo fix this => # todo fix this
+x equals one hash default value => x = 1  # default value
+code: comment fix this later => # fix this later
 print open paren double quote I am X double quote close paren => print("I am X")
-gap: message equals f double quote hello double quote => message = f"hello"
+message equals f double quote hello double quote => message = f"hello"
 
 ## said as intent rather than syntax
 gap: set x to ten => x = 10

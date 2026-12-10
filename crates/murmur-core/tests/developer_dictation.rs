@@ -315,9 +315,10 @@ fn number_words_inside_identifiers_stay_words() {
 fn in_a_known_language_a_keyword_starts_code() {
     let python = Some(CodeLanguage::Python);
     for (spoken, expected) in [
-        ("For I in X.", "for i in x"),
+        ("For I in X.", "for i in x:"),
         ("For I in range ten colon.", "for i in range 10:"),
         ("While count less than ten colon", "while count < 10:"),
+        ("While count less than ten", "while count < 10:"),
         ("Return zero.", "return 0"),
         ("Def main open paren close paren colon", "def main():"),
     ] {
@@ -532,8 +533,6 @@ fn a_casing_word_after_an_article_is_english() {
 
 #[test]
 fn a_one_word_casing_run_does_not_make_a_sentence_code() {
-    assert_eq!(
-        PostProcessor::process("Famous snake killers, a garter snake is all the same."),
-        "Famous killers, a garter snake is all the same."
-    );
+    let sentence = "Famous snake killers, a garter snake is all the same.";
+    assert_eq!(PostProcessor::process(sentence), sentence);
 }

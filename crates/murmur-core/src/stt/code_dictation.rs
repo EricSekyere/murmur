@@ -125,11 +125,18 @@ pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>, code: boo
 /// Which tokens before `end` sit inside a string literal.
 pub(super) fn quoted_tokens(words: &[Token<'_>], end: usize) -> Vec<bool> {
     let mut open: Option<&str> = None;
+    let mut previous: Option<&Token<'_>> = None;
     words
         .iter()
-        .map(|word| match open {
+        .map(|word| {
+            // `\"` inside a string is a quote character, not the closing one.
+            let escaped = previous.is_some_and(|prev| prev.text == "\\" && prev.end == word.start);
+            previous = Some(word);
+            (word, escaped)
+        })
+        .map(|(word, escaped)| match open {
             _ if word.start >= end => false,
-            Some(quote) if word.text == quote => {
+            Some(quote) if word.text == quote && !escaped => {
                 open = None;
                 false
             }
@@ -254,10 +261,16 @@ pub(super) fn has_casing_run(text: &str, stop_words: &[&str]) -> bool {
     let words = tokens(text);
     (0..words.len()).any(|i| {
         casing_keyword(text, &words[i]).is_some_and(|style| {
-            let run = case_words(text, &words, i, stop_words, false).len();
-            run > 1 || (run == 1 && matches!(style, CaseStyle::Pascal | CaseStyle::Constant))
+            reshapes(style, case_words(text, &words, i, stop_words, false).len())
         })
     })
+}
+
+/// A run of two or more words, or one word to capitalise, is a name; one word
+/// under camel, snake or kebab would come out as spoken, so the keyword is
+/// English there.
+fn reshapes(style: CaseStyle, run: usize) -> bool {
+    run > 1 || (run == 1 && matches!(style, CaseStyle::Pascal | CaseStyle::Constant))
 }
 
 /// The speech model writes every phrase as a sentence. Code wants neither the
@@ -334,20 +347,54 @@ fn is_letter(word: &str) -> bool {
 /// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or
 /// `//`, outside a string (`'#app'`, `'http://...'`).
 pub(super) fn comment_start(text: &str) -> usize {
-    let mut quote = None;
+    marker_start(text, "#").min(marker_start(text, "//"))
+}
+
+/// Where `marker` first appears outside a string; a `#` inside a word (`C#`)
+/// does not count.
+pub(super) fn marker_start(text: &str, marker: &str) -> usize {
     let mut previous = None;
-    for (at, ch) in text.char_indices() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            Some(_) => {}
-            None if matches!(ch, '\'' | '"' | '`') => quote = Some(ch),
-            None if ch == '#' && !previous.is_some_and(char::is_alphanumeric) => return at,
-            None if ch == '/' && text[at + 1..].starts_with('/') => return at,
-            None => {}
+    for (at, ch, quoted) in string_chars(text) {
+        if !quoted
+            && text[at..].starts_with(marker)
+            && !(marker == "#" && previous.is_some_and(char::is_alphanumeric))
+        {
+            return at;
         }
         previous = Some(ch);
     }
     text.len()
+}
+
+/// Each character of `text` with whether it belongs to a string literal,
+/// quotes included. A backslash escapes the next character, so `"say \" hi"`
+/// is one string.
+pub(super) fn string_chars(text: &str) -> impl Iterator<Item = (usize, char, bool)> + '_ {
+    let mut quote = None;
+    let mut escaped = false;
+    text.char_indices().map(move |(at, ch)| {
+        let quoted = match quote {
+            Some(_) if escaped => {
+                escaped = false;
+                true
+            }
+            Some(_) if ch == '\\' => {
+                escaped = true;
+                true
+            }
+            Some(open) if ch == open => {
+                quote = None;
+                true
+            }
+            Some(_) => true,
+            None if matches!(ch, '\'' | '"' | '`') => {
+                quote = Some(ch);
+                true
+            }
+            None => false,
+        };
+        (at, ch, quoted)
+    })
 }
 
 /// "def underscore underscore init" writes `def__init__`; a keyword never runs
@@ -377,7 +424,8 @@ pub(super) fn apply_casing(text: &str, stop_words: &[&str], code: bool) -> Strin
     while i < words.len() {
         if let Some(style) = casing_keyword(text, &words[i]) {
             let run = case_words(text, &words, i, stop_words, code);
-            if !run.is_empty() {
+            // In a sentence, "famous snake killers" keeps its snake.
+            if !run.is_empty() && (code || reshapes(style, run.len())) {
                 let end = words[run.end - 1].end;
                 out.push_str(&text[cursor..words[i].start]);
                 out.push_str(&format_identifier(

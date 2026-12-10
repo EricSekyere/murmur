@@ -214,6 +214,30 @@ impl CodeLanguage {
             .find_map(|ext| Self::from_extension(&ext))
     }
 
+    /// The language's name, for screen readers: "Python".
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Python => "Python",
+            Self::JavaScript => "JavaScript",
+            Self::TypeScript => "TypeScript",
+            Self::Rust => "Rust",
+            Self::Go => "Go",
+            Self::Java => "Java",
+        }
+    }
+
+    /// A short label for a badge: "PY".
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Python => "PY",
+            Self::JavaScript => "JS",
+            Self::TypeScript => "TS",
+            Self::Rust => "RS",
+            Self::Go => "GO",
+            Self::Java => "JAVA",
+        }
+    }
+
     fn from_extension(ext: &str) -> Option<Self> {
         EXTENSIONS
             .iter()
@@ -245,6 +269,40 @@ impl CodeLanguage {
             Self::Java => &[JAVA_SYNTAX],
         };
         self.is_keyword(word) || syntax.iter().any(|words| words.contains(&word))
+    }
+
+    /// A keyword followed by a type name, which code mode writes in Pascal
+    /// case: `class User`, `new Map`, `except ValueError`. Java's `@` is one
+    /// too, since an annotation is a type: `@Override`.
+    pub(super) fn introduces_type(self, word: &str) -> bool {
+        let introducers: &[&str] = match self {
+            Self::Python => &["class", "except"],
+            Self::JavaScript => &["class", "extends", "new", "instanceof"],
+            Self::TypeScript => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "type",
+                "enum",
+            ],
+            Self::Java => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "enum",
+                "throws",
+                "@",
+            ],
+            Self::Rust => &["struct", "enum", "trait", "impl"],
+            Self::Go => &[],
+        };
+        introducers.contains(&word)
     }
 
     /// How code mode joins plain words into a name.

@@ -166,13 +166,14 @@ pub fn run() -> anyhow::Result<()> {
                     // not re-toggle.
                     let pressed =
                         event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed;
-                    if command_shortcut.as_ref() == Some(shortcut) {
+                    let dictation = mode_hotkey::is_dictation_hotkey(app, shortcut);
+                    if !dictation && command_shortcut.as_ref() == Some(shortcut) {
                         if pressed {
                             command_mode::toggle_mode(app);
                         }
                         return;
                     }
-                    if code_shortcut.as_ref() == Some(shortcut) {
+                    if !dictation && code_shortcut.as_ref() == Some(shortcut) {
                         if pressed {
                             code_mode::toggle_mode(app);
                         }
@@ -456,8 +457,8 @@ fn setup_app(
         tracing::warn!(%error, "could not notify the window that menus are ready");
     }
     register_hotkey(app, hotkey);
-    mode_hotkey::register(app, command_mode::COMMAND_MODE_HOTKEY);
-    mode_hotkey::register(app, code_mode::CODE_MODE_HOTKEY);
+    mode_hotkey::register(app.handle(), command_mode::COMMAND_MODE_HOTKEY);
+    mode_hotkey::register(app.handle(), code_mode::CODE_MODE_HOTKEY);
     configure_widget(app, show_widget_on_start);
 
     // The roaming caption is display-only: make it click-through so it never

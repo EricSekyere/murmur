@@ -7,7 +7,7 @@ use murmur_core::config::TranscriptionProfile;
 use murmur_core::stt::code_language::CodeLanguage;
 use murmur_core::stt::engine::{Segment, TranscriptionResult};
 use murmur_core::stt::postprocess::PostProcessor;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::state::{AppState, emit_transcription_diagnostic, emit_transcription_error};
 
@@ -171,8 +171,12 @@ fn transcribe_with(
         PromptContext::Detached => None,
     };
     // Code mode belongs to the dictation session, like a profile's override.
+    // A spoken command is words, not code, so command mode formats it as dictation.
     let code_mode = matches!(context, PromptContext::Session)
-        && state.code_mode.load(std::sync::atomic::Ordering::Acquire);
+        && state.code_mode.load(std::sync::atomic::Ordering::Acquire)
+        && !state
+            .command_mode
+            .load(std::sync::atomic::Ordering::Acquire);
     let (developer_mode, clean_speech, profile, user_vocab, language, translate) = {
         let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
         (
@@ -230,16 +234,18 @@ fn transcribe_with(
         context,
     )?;
 
+    let formatting = if code_mode {
+        Formatting::Code(editor_language())
+    } else {
+        Formatting::for_settings(developer_mode, clean_speech)
+    };
+    formatting.announce_language(app);
     let text = match finish_text(
         &result,
         profile,
         prepared.duration_secs,
         non_english,
-        if code_mode {
-            Formatting::Code(editor_language())
-        } else {
-            Formatting::for_settings(developer_mode, clean_speech)
-        },
+        formatting,
         |phrase| {
             state
                 .snippets
@@ -507,6 +513,21 @@ impl Formatting {
             Self::Prose
         } else {
             Self::Raw
+        }
+    }
+
+    /// Tells the badges which language a developer or code phrase is written
+    /// in (DEV · PY), so a line that did or did not become code is explained.
+    fn announce_language(self, app: &tauri::AppHandle) {
+        let (Self::Developer(language) | Self::Code(language)) = self else {
+            return;
+        };
+        let payload = serde_json::json!({
+            "label": language.map(CodeLanguage::label),
+            "name": language.map(CodeLanguage::name),
+        });
+        if let Err(error) = app.emit("code-language", payload) {
+            tracing::warn!(%error, "could not announce the code language");
         }
     }
 }

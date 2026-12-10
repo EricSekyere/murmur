@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use super::code_language::CodeLanguage;
-use super::{code_dictation, code_mode, spoken_numbers, symbol_spacing::SymbolWriter};
+use super::symbol_spacing::{CODE_WORDS, SymbolWriter};
+use super::{code_dictation, code_layout, code_mode, language_rules, spoken_numbers};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -32,7 +33,7 @@ impl PostProcessor {
             || code_dictation::has_casing_run(&expanded, STOP_WORDS)
             || language.is_some_and(|language| language.opens_code_line(&text));
         if code {
-            return code_phrase(&text);
+            return shape_code(&code_phrase(&text, language), language);
         }
         let text = expand_symbols_with(&text, Phrase::Prose).0;
         let text = correct_tech_terms(&text, false);
@@ -51,14 +52,14 @@ impl PostProcessor {
         }
         // Held before filler removal, which would drop the "literally".
         let (text, held) = code_mode::hold_literals(text);
-        let text = code_phrase(&code_dictation::map_layout(&text, remove_fillers));
+        let text = code_phrase(&code_dictation::map_layout(&text, remove_fillers), language);
         let text = match language {
-            Some(language) => {
-                code_dictation::map_layout(&text, |line| code_mode::name_words(line, language))
-            }
+            Some(language) => code_dictation::map_layout(&text, |line| {
+                code_mode::name_words(&language_rules::decorate(line, language), language)
+            }),
             None => text,
         };
-        held.restore(&text)
+        held.restore(&shape_code(&text, language))
     }
 
     /// Prose cleanup for ordinary (non-developer) dictation: strip clear
@@ -73,11 +74,16 @@ impl PostProcessor {
     }
 }
 
-/// A phrase known to be code, after filler removal. Re-expanded from the raw
-/// words so a spoken "period" outlives the model's own closing mark, which is
-/// the one dropped. Letters are settled before casing so "upper x" still
-/// produces its capital.
-fn code_phrase(text: &str) -> String {
+/// A phrase known to be code, after filler removal, with the words its
+/// language spells its own way. Re-expanded from the raw words so a spoken
+/// "period" outlives the model's own closing mark, which is the one dropped.
+/// Letters are settled before casing so "upper x" still produces its capital.
+fn code_phrase(text: &str, language: Option<CodeLanguage>) -> String {
+    let text = match language {
+        Some(language) => language_rules::open_comment(text, language),
+        None => text.to_string(),
+    };
+    let text = text.as_str();
     let letters =
         code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(text)));
     let text = code_dictation::detach_dunder(&letters, CodeLanguage::is_python_keyword);
@@ -85,7 +91,23 @@ fn code_phrase(text: &str) -> String {
     let text = apply_casing_formatters(&text, true);
     // After casing, so number words already inside an identifier stay words.
     let text = spoken_numbers::to_digits(&text);
-    code_dictation::map_layout(&text, cleanup_whitespace)
+    let text = code_dictation::map_layout(&text, cleanup_whitespace);
+    match language {
+        Some(language) => {
+            code_dictation::map_layout(&text, |line| language_rules::spell_words(line, language))
+        }
+        None => text,
+    }
+}
+
+/// The line as its language lays it out, once names are settled.
+fn shape_code(text: &str, language: Option<CodeLanguage>) -> String {
+    match language {
+        Some(language) => {
+            code_dictation::map_layout(text, |line| code_layout::shape_line(line, language))
+        }
+        None => text.to_string(),
+    }
 }
 
 // ─── Spoken list formatting ──────────────────────────────────────────────────
@@ -211,11 +233,10 @@ fn remove_fillers(text: &str) -> String {
     result = remove_like_filler(&result);
 
     result = remove_hesitations(&result, |token| {
-        // A single m can be a code identifier; prose keeps its existing policy.
-        !token
-            .trim_matches(|c: char| !c.is_alphanumeric())
-            .eq_ignore_ascii_case("m")
-            && is_hesitation(token)
+        // A single m, or Go's err, can be a code identifier; prose keeps its
+        // existing policy.
+        let word = token.trim_matches(|c: char| !c.is_alphanumeric());
+        !word.eq_ignore_ascii_case("m") && !word.eq_ignore_ascii_case("err") && is_hesitation(token)
     });
     collapse_stutters(&result)
 }
@@ -532,6 +553,14 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("close parenthesis", ")"),
         ("open bracket", "["),
         ("close bracket", "]"),
+        // Code-only words: see `CODE_WORDS`.
+        ("to the power of", "**"),
+        ("double star", "**"),
+        ("divided by", "/"),
+        ("empty list", "[]"),
+        ("empty array", "[]"),
+        ("empty dict", "{}"),
+        ("empty object", "{}"),
         ("open square bracket", "["),
         ("close square bracket", "]"),
         ("open brace", "{"),
@@ -557,6 +586,7 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("ampersand", "&"),
         ("asterisk", "*"),
         ("star", "*"),
+        ("times", "*"),
         ("pipe", "|"),
         ("tilde", "~"),
         ("backtick", "`"),
@@ -612,13 +642,17 @@ fn expand_symbols_with(text: &str, phrase: Phrase) -> (String, bool) {
         let mut matched = false;
 
         for &(spoken, symbol) in SYMBOL_MAP.iter() {
-            if phrase == Phrase::Prose && INDENTATION.contains(&spoken) && !result.at_line_start() {
+            let code_word = CODE_WORDS.contains(&spoken);
+            let prose_word =
+                code_word || (INDENTATION.contains(&spoken) && !result.at_line_start());
+            if (phrase == Phrase::Prose && prose_word) || (code_word && result.in_string()) {
                 continue;
             }
             let slen = spoken.len();
             if lower.get(i..i + slen) == Some(spoken)
                 && is_word_boundary(text, i)
                 && is_word_boundary_end(text, i + slen)
+                && (!spoken.starts_with("times") || result.between_operands(&text[i + slen..]))
             {
                 result.push_symbol(spoken, symbol);
                 i += slen;

@@ -1,7 +1,9 @@
 //! Code mode: every phrase is code, plain words become names in the file's
 //! style, and words stay words in strings, comments and after "literally".
 
-use murmur_core::stt::code_language::CodeLanguage::{self, JavaScript, Python, Rust, TypeScript};
+use murmur_core::stt::code_language::CodeLanguage::{
+    self, Go, Java, JavaScript, Python, Rust, TypeScript,
+};
 use murmur_core::stt::postprocess::PostProcessor;
 
 fn code(language: CodeLanguage, said: &str) -> String {
@@ -36,7 +38,7 @@ fn plain_words_become_one_name_in_the_files_style() {
 
 #[test]
 fn keywords_stay_apart_from_names() {
-    assert_eq!(code(Python, "if user is not done"), "if user is not done");
+    assert_eq!(code(Python, "if user is not done"), "if user is not done:");
     assert_eq!(code(Python, "return max size"), "return max_size");
     assert_eq!(
         code(
@@ -69,7 +71,7 @@ fn words_stay_words_in_strings_and_comments() {
     );
     assert_eq!(
         code(Python, "x equals one hash default value"),
-        "x = 1 #default value"
+        "x = 1  # default value"
     );
 }
 
@@ -110,5 +112,133 @@ fn developer_mode_reads_ambiguous_sentences_as_prose() {
     assert_eq!(
         PostProcessor::process_in("Const values cannot be reassigned.", Some(JavaScript)),
         "Const values cannot be reassigned."
+    );
+}
+
+#[test]
+fn python_writes_its_own_constants_and_blocks() {
+    assert_eq!(code(Python, "x equals none"), "x = None");
+    assert_eq!(
+        code(Python, "if user found equals equals false"),
+        "if user_found == False:"
+    );
+    assert_eq!(code(Python, "def get user"), "def get_user():");
+    assert_eq!(code(Python, "at property"), "@property");
+    assert_eq!(code(Python, "class user"), "class User:");
+    assert_eq!(
+        code(Python, "except value error as error"),
+        "except ValueError as error:"
+    );
+    assert_eq!(code(Python, "comment fix this later"), "# fix this later");
+}
+
+#[test]
+fn the_c_family_writes_its_own_logic_and_conditions() {
+    assert_eq!(
+        code(JavaScript, "if x triple equals y open brace"),
+        "if (x === y) {"
+    );
+    assert_eq!(
+        code(JavaScript, "while not done and retry count less than three"),
+        "while (!done && retryCount < 3)"
+    );
+    assert_eq!(
+        code(
+            JavaScript,
+            "const map equals new map open paren close paren"
+        ),
+        "const map = new Map()"
+    );
+    assert_eq!(
+        code(TypeScript, "comment fix this later"),
+        "// fix this later"
+    );
+    assert_eq!(code(Rust, "pub mod utils"), "pub mod utils");
+    assert_eq!(code(Rust, "let y equals x mod two"), "let y = x % 2");
+    assert_eq!(code(Java, "at override"), "@Override");
+    assert_eq!(
+        code(
+            Java,
+            "at suppress warnings open paren double quote unchecked double quote close paren"
+        ),
+        "@SuppressWarnings(\"unchecked\")"
+    );
+}
+
+#[test]
+fn operator_words_are_code_only_in_a_code_phrase() {
+    assert_eq!(
+        code(Python, "area equals width times height"),
+        "area = width * height"
+    );
+    assert_eq!(code(Python, "y equals x to the power of two"), "y = x ** 2");
+    assert_eq!(code(Python, "items equals empty list"), "items = []");
+    // "times" is also a name.
+    assert_eq!(code(Python, "for t in times"), "for t in times:");
+    assert_eq!(code(Python, "times equals empty list"), "times = []");
+    assert_eq!(code(Python, "x times equals two"), "x *= 2");
+    assert_eq!(
+        code(
+            Python,
+            "total equals price times open paren one plus tax close paren"
+        ),
+        "total = price * (1 + tax)"
+    );
+    assert_eq!(
+        PostProcessor::process_prose("I said it three times."),
+        "I said it three times."
+    );
+}
+
+#[test]
+fn the_speech_models_punctuation_becomes_layout() {
+    assert_eq!(code(Python, "Else, if x greater than ten."), "elif x > 10:");
+    assert_eq!(
+        code(Python, "If x is greater than ten, return y."),
+        "if x > 10: return y"
+    );
+    assert_eq!(code(JavaScript, "if not done return"), "if (!done) return");
+    assert_eq!(
+        code(
+            JavaScript,
+            "if x greater than zero open brace return true semicolon close brace"
+        ),
+        "if (x > 0) { return true; }"
+    );
+}
+
+#[test]
+fn soft_keywords_and_short_names_survive() {
+    assert_eq!(code(Python, "match status"), "match status:");
+    assert_eq!(
+        code(Python, "match equals re dot match open paren x close paren"),
+        "match = re.match(x)"
+    );
+    assert_eq!(
+        code(Go, "if err not equals nil open brace"),
+        "if err != nil {"
+    );
+}
+
+#[test]
+fn only_the_files_own_comment_marker_starts_a_comment() {
+    assert_eq!(
+        code(Python, "x equals ten double slash max size"),
+        "x = 10 // max_size"
+    );
+    assert_eq!(
+        code(JavaScript, "this dot hash enabled equals not ready"),
+        "this.#enabled = !ready"
+    );
+    assert_eq!(
+        code(JavaScript, "x equals double quote good times double quote"),
+        "x = \"good times\""
+    );
+    assert_eq!(
+        code(
+            JavaScript,
+            "x equals double quote a backslash double quote b double quote"
+        ),
+        "x = \"a\\\" b\""
     );
 }

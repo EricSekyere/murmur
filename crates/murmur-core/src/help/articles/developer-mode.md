@@ -3,7 +3,9 @@
 Developer mode post-processes your transcription for programming: it
 corrects tech terms, expands spoken symbols, removes fillers, and adds
 casing commands. Turn it on in Settings under Developer Mode. A DEV badge
-shows when it is active.
+shows when it is active. Once you dictate into a file of a known language,
+the badge names it, as in DEV · PY, so you can see which language's rules
+your last phrase followed.
 
 ## Tech term correction
 
@@ -64,6 +66,11 @@ Quotes pair within each phrase: "single quote john single quote" becomes
 
 "Dash" and "hyphen" join words; "minus" is a spaced subtraction operator.
 "Star" and "asterisk" are spaced multiplication operators.
+"Times", "divided by", "to the power of" (or "double star"), and "empty
+list" (or "empty array", "empty dict", "empty object") become `*`, `/`, `**`,
+`[]` and `{}` only in a phrase that is already code, so "I said it three
+times" stays a sentence. "Times" multiplies only between two values:
+"for t in times" keeps the name.
 "Slash" and "forward slash" join path components, as in `src/lib`.
 "Open angle" and "close angle" form brackets (`Vec<T>`); "less than" and
 "greater than" are spaced comparison operators.
@@ -149,14 +156,35 @@ Comparisons can also be spoken character by character or as English:
 "equals equals" and "is equal to" produce `==`, "is not equal to" produces
 `!=`, and "is greater than or equal to" produces `>=`.
 
+## Language rules
+
+When Murmur knows the open file's language, a code phrase follows that
+language's own spelling and layout:
+
+- **Python:** "true", "false" and "none" become `True`, `False` and `None`.
+  A line that opens a block ends with a colon: "if x greater than ten" types
+  `if x > 10:`, "else if" types `elif`, and "def main" types `def main():`.
+  A statement after the condition stays on its line, so "if done, return"
+  types `if done: return`.
+  "f double quote hello double quote" types `f"hello"`.
+- **JavaScript, TypeScript, Java, Go and Rust:** "and", "or" and "not" become
+  `&&`, `||` and `!`. JavaScript, TypeScript and Java wrap a condition in
+  parentheses: "if x triple equals y open brace" types `if (x === y) {`.
+  JavaScript and TypeScript space the inside of braces, as in
+  `import { useState } from 'react'`.
+- **Every language:** "mod" and "modulo" become `%`, except where Rust's
+  `mod` declares a module. A comment gets one space after its marker, and in
+  Python an inline comment sits two spaces after the code: `x = 1  # default`.
+
 ## Code mode
 
 Developer mode guesses, phrase by phrase, whether you are dictating code.
 When you know you are, press [[Ctrl+Shift+Comma]] or choose **Dictation >
 Code Mode** to turn on code mode. A CODE tag sits on the floating pill and a
 "Code mode" badge shows in the main window until you turn it off the same
-way. Code mode works whether or not developer mode is on, and it is off again
-after Murmur restarts. While command mode is on, phrases are commands.
+way; both name the language of your last phrase (CODE · PY). Code mode works
+whether or not developer mode is on, and it is off again after Murmur
+restarts. While command mode is on, phrases are commands.
 
 In code mode:
 
@@ -166,7 +194,15 @@ In code mode:
   `maxSize = 10` in JavaScript, TypeScript, Go, and Java. Keywords stay
   apart, so "return max size" types `return max_size`, and a casing keyword
   you say still wins.
-- Words stay words inside strings and comments.
+- A name after `class`, `new`, `extends`, `except` and the like is a type,
+  so "class user" types `class User` and "new map" types `new Map`.
+- "comment" at the start of a phrase opens a comment: "comment fix this
+  later" types `# fix this later` in Python and `// fix this later` in the
+  C family.
+- "at" at the start of a phrase is a decorator: "at property" types
+  `@property`, and in Java "at override" types `@Override`.
+- Plain words are not joined into names inside strings and comments; a
+  casing keyword you say there still applies.
 - "literally" keeps the next word as spoken: "x equals literally dot" types
   `x = dot`.
 
