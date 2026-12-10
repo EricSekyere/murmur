@@ -3,19 +3,20 @@
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Edge {
     Tight,
+    /// Joins the next word, but an operator after it keeps its space:
+    /// `__name__ == x`.
+    Join,
     Attach,
     Space,
     #[default]
     Preserve,
 }
 
-use Edge::{Attach, Preserve, Space, Tight};
+use Edge::{Attach, Join, Preserve, Space, Tight};
 
 const SYMBOL_CLASSES: &[(&[&str], (Edge, Edge))] = &[
-    (
-        &["_", ".", "::", "?.", "/", "\\", "++", "--"],
-        (Tight, Tight),
-    ),
+    (&["_"], (Tight, Join)),
+    (&[".", "::", "?.", "/", "\\", "++", "--"], (Tight, Tight)),
     (
         &[
             "=", "==", "===", "!=", "!==", "<", ">", "<=", ">=", "&&", "||", "+=", "-=", "*=",
@@ -102,12 +103,20 @@ impl SymbolWriter {
             let gap = match (left, self.right) {
                 (Tight, _) | (_, Tight) => "",
                 (Space, _) | (_, Space) => " ",
-                (Attach, _) | (_, Attach) => "",
+                (Attach, _) | (_, Attach) | (_, Join) => "",
                 _ => &self.gap,
             };
             self.out.push_str(gap);
         }
         self.gap.clear();
+    }
+
+    /// Nothing written yet on this line, so a tab or space indents it.
+    pub(super) fn at_line_start(&self) -> bool {
+        self.out
+            .chars()
+            .next_back()
+            .is_none_or(|ch| matches!(ch, '\n' | '\r' | '\t'))
     }
 
     /// The written text, and whether a code symbol was spoken.

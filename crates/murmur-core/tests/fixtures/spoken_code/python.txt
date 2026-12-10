@@ -83,8 +83,8 @@ print open paren x close paren => print(x)
 gap: print x => print(x)
 print open paren double quote hello double quote close paren => print("hello")
 result equals compute open paren x close paren => result = compute(x)
-gap: lambda x colon x plus one => lambda x: x + 1
-gap: async def fetch open paren url close paren colon => async def fetch(url):
+lambda x colon x plus one => lambda x: x + 1
+async def fetch open paren url close paren colon => async def fetch(url):
 await sleep open paren one close paren => await sleep(1)
 
 ## classes and attributes
@@ -92,7 +92,7 @@ class pascal user colon => class User:
 gap: class user colon => class User:
 class pascal user open paren pascal base close paren colon => class User(Base):
 self dot name equals name => self.name = name
-gap: def underscore underscore init underscore underscore open paren self close paren colon => def __init__(self):
+def underscore underscore init underscore underscore open paren self close paren colon => def __init__(self):
 items dot append open paren x close paren => items.append(x)
 return self dot name => return self.name
 gap: at property => @property
@@ -119,7 +119,7 @@ n equals len open paren items close paren => n = len(items)
 try colon => try:
 except pascal value error colon => except ValueError:
 gap: except value error colon => except ValueError:
-gap: except pascal value error as e colon => except ValueError as e:
+except pascal value error as e colon => except ValueError as e:
 raise pascal value error open paren close paren => raise ValueError()
 finally colon => finally:
 with open open paren path close paren as f colon => with open(path) as f:

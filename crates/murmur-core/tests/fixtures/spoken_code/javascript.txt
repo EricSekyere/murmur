@@ -46,7 +46,7 @@ gap: for open paren const item of items close paren open brace => for (const ite
 gap: for const item of items => for (const item of items)
 gap: while open paren count less than ten close paren open brace => while (count < 10) {
 gap: items dot for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
-gap: items dot camel for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
+items dot camel for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
 break semicolon => break;
 
 ## functions and calls
@@ -58,12 +58,12 @@ return true => return true
 console dot log open paren x close paren => console.log(x)
 console dot log open paren single quote hello single quote close paren => console.log('hello')
 gap: console log x => console.log(x)
-gap: await fetch open paren url close paren => await fetch(url)
-gap: const response equals await fetch open paren url close paren => const response = await fetch(url)
+await fetch open paren url close paren => await fetch(url)
+const response equals await fetch open paren url close paren => const response = await fetch(url)
 const data equals await response dot json open paren close paren => const data = await response.json()
 async function main open paren close paren open brace => async function main() {
 gap: document dot query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
-gap: document dot camel query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
+document dot camel query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
 
 ## objects and arrays
 const items equals open bracket one comma two comma three close bracket => const items = [1, 2, 3]
@@ -84,7 +84,7 @@ const fs equals require open paren single quote fs single quote close paren => c
 
 ## classes and errors
 class pascal user open brace => class User {
-gap: class pascal user extends pascal base open brace => class User extends Base {
+class pascal user extends pascal base open brace => class User extends Base {
 this dot name equals name => this.name = name
 throw new pascal error open paren single quote not found single quote close paren => throw new Error('not found')
 try open brace => try {
@@ -113,10 +113,10 @@ prose: Export the report as a PDF.
 prose: Import the data before you run it.
 prose: Let me know when it is done.
 gap: prose: Const values cannot be reassigned.
-gap: prose: New tab, please.
+prose: New tab, please.
 gap: prose: Continue.
 gap: prose: Try again.
-gap: prose: Await the result before you use it.
+prose: Await the result before you use it.
 prose: Delete the old files.
 prose: Switch to the main branch.
 prose: Default to the first option.
