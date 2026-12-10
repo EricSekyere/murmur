@@ -132,6 +132,10 @@ pub(crate) fn get_status(app: tauri::AppHandle, state: State<'_, AppState>) -> s
             .command_mode
             .load(std::sync::atomic::Ordering::Acquire),
         "command_hotkey": crate::command_mode::COMMAND_MODE_HOTKEY,
+        "code_mode": state
+            .code_mode
+            .load(std::sync::atomic::Ordering::Acquire),
+        "code_hotkey": crate::code_mode::CODE_MODE_HOTKEY,
         // Meeting-mode capabilities, so the UI only shows usable affordances:
         // Summarize needs the llm feature; the speaker-labels download button
         // needs the diarization feature, and "ready" means the model is on disk.

@@ -170,6 +170,9 @@ fn transcribe_with(
             .unwrap_or_else(|e| e.into_inner()),
         PromptContext::Detached => None,
     };
+    // Code mode belongs to the dictation session, like a profile's override.
+    let code_mode = matches!(context, PromptContext::Session)
+        && state.code_mode.load(std::sync::atomic::Ordering::Acquire);
     let (developer_mode, clean_speech, profile, user_vocab, language, translate) = {
         let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
         (
@@ -232,7 +235,11 @@ fn transcribe_with(
         profile,
         prepared.duration_secs,
         non_english,
-        Formatting::for_settings(developer_mode, clean_speech),
+        if code_mode {
+            Formatting::Code(editor_language())
+        } else {
+            Formatting::for_settings(developer_mode, clean_speech)
+        },
         |phrase| {
             state
                 .snippets
@@ -484,6 +491,8 @@ pub(crate) fn preview_text(
 enum Formatting {
     /// Developer mode, knowing the language of the file being edited if any.
     Developer(Option<CodeLanguage>),
+    /// Code mode: every phrase is code in that language.
+    Code(Option<CodeLanguage>),
     /// Clean-speech prose cleanup.
     Prose,
     /// The transcript as recognized.
@@ -538,7 +547,7 @@ fn finish_text(
     if text.is_empty() {
         return Err("empty_after_postprocess");
     }
-    let developer = matches!(formatting, Formatting::Developer(_));
+    let developer = matches!(formatting, Formatting::Developer(_) | Formatting::Code(_));
     if !developer && let Some(reason) = hallucination_reason(&text, profile, non_english) {
         return Err(reason);
     }
@@ -561,6 +570,7 @@ fn postprocess_text(
         }
         match formatting {
             Formatting::Developer(language) => PostProcessor::process_in(raw, language),
+            Formatting::Code(language) => PostProcessor::process_code(raw, language),
             // Ordinary dictation gets prose-safe cleanup only.
             Formatting::Prose => PostProcessor::process_prose(raw),
             Formatting::Raw => raw.clone(),
@@ -974,6 +984,31 @@ mod tests {
             assert_eq!(text, PostProcessor::process(words));
             assert_ne!(text, words);
         }
+    }
+
+    #[test]
+    fn code_mode_types_a_lone_keyword_as_code() {
+        let result = TranscriptionResult {
+            text: "Continue.".into(),
+            processing_time_ms: 0,
+            segments: Vec::new(),
+        };
+        let finish = |formatting| {
+            finish_text(
+                &result,
+                TranscriptionProfile::Relaxed,
+                2.0,
+                false,
+                formatting,
+                |_| false,
+            )
+        };
+        let python = Some(CodeLanguage::Python);
+        assert_eq!(finish(Formatting::Code(python)).as_deref(), Ok("continue"));
+        assert_eq!(
+            finish(Formatting::Developer(python)).as_deref(),
+            Ok("Continue.")
+        );
     }
 
     #[test]

@@ -63,7 +63,7 @@ It is the quickest map of what Murmur can do:
 | Menu | What you find there |
 | --- | --- |
 | **File** | Settings ([[Ctrl+Comma]]) and Quit ([[Ctrl+Q]]) |
-| **Dictation** | Start or stop dictation, Command Mode, Copy Last Transcript, and start or stop a meeting |
+| **Dictation** | Start or stop dictation, Command Mode, Code Mode, Copy Last Transcript, and start or stop a meeting |
 | **Edit** | The standard undo, redo, cut, copy, paste, and select all |
 | **View** | Jump to any view with [[Ctrl+1]] through [[Ctrl+5]], and toggle the floating pill |
 | **Help** | The built-in Help Center ([[F1]]), the project page, and reporting a problem |

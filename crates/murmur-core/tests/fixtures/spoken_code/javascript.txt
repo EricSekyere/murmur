@@ -1,4 +1,4 @@
-# Spoken JavaScript, checked in developer mode with a .js file open.
+# Spoken JavaScript, checked with a .js file open.
 # Same format as python.txt.
 
 ## declarations
@@ -7,7 +7,7 @@ let i equals zero => let i = 0
 let total equals {one twenty|one hundred and twenty|one two zero} => let total = 120
 camel user name equals double quote john double quote => userName = "john"
 const camel user name equals single quote john single quote => const userName = 'john'
-gap: const user name equals single quote john single quote => const userName = 'john'
+code: const user name equals single quote john single quote => const userName = 'john'
 let done equals false => let done = false
 const x equals null => const x = null
 const x equals undefined => const x = undefined
@@ -62,7 +62,7 @@ await fetch open paren url close paren => await fetch(url)
 const response equals await fetch open paren url close paren => const response = await fetch(url)
 const data equals await response dot json open paren close paren => const data = await response.json()
 async function main open paren close paren open brace => async function main() {
-gap: document dot query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
+code: document dot query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
 document dot camel query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
 
 ## objects and arrays
@@ -112,10 +112,10 @@ prose: Return to the previous screen.
 prose: Export the report as a PDF.
 prose: Import the data before you run it.
 prose: Let me know when it is done.
-gap: prose: Const values cannot be reassigned.
+prose: Const values cannot be reassigned.
 prose: New tab, please.
-gap: prose: Continue.
-gap: prose: Try again.
+prose: Continue.
+prose: Try again.
 prose: Await the result before you use it.
 prose: Delete the old files.
 prose: Switch to the main branch.
