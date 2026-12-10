@@ -923,6 +923,11 @@ fn apply_hotkey(
     let new_shortcut: tauri_plugin_global_shortcut::Shortcut = trimmed
         .parse()
         .map_err(|e| format!("Invalid hotkey '{}': {:?}", trimmed, e))?;
+    if let Some(mode) = crate::mode_hotkey::mode_for(&new_shortcut) {
+        return Err(format!(
+            "'{trimmed}' already toggles {mode}. Pick another hotkey."
+        ));
+    }
 
     let old_shortcut = settings
         .hotkey
@@ -937,6 +942,14 @@ fn apply_hotkey(
             let _ = app.global_shortcut().register(*old);
         }
         return Err(format!("Failed to register hotkey '{}': {:?}", trimmed, e));
+    }
+
+    // An old hotkey on a mode's keys held them for dictation; the mode gets
+    // them back.
+    if let Some(old) = old_shortcut.filter(|old| crate::mode_hotkey::mode_for(old).is_some())
+        && let Err(e) = app.global_shortcut().register(old)
+    {
+        tracing::warn!(error = ?e, "could not restore a mode hotkey");
     }
 
     settings.hotkey = trimmed;

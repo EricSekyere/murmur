@@ -171,8 +171,12 @@ fn transcribe_with(
         PromptContext::Detached => None,
     };
     // Code mode belongs to the dictation session, like a profile's override.
+    // A spoken command is words, not code, so command mode formats it as dictation.
     let code_mode = matches!(context, PromptContext::Session)
-        && state.code_mode.load(std::sync::atomic::Ordering::Acquire);
+        && state.code_mode.load(std::sync::atomic::Ordering::Acquire)
+        && !state
+            .command_mode
+            .load(std::sync::atomic::Ordering::Acquire);
     let (developer_mode, clean_speech, profile, user_vocab, language, translate) = {
         let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
         (
