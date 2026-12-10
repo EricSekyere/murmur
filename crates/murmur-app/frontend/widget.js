@@ -157,6 +157,12 @@ listen('command-mode-changed', (event) => {
   if (dormancySuppressed() && isWaitingNow()) leaveWaiting();
 });
 
+const codeChip = document.getElementById('code-chip');
+function setCodeChip(active) {
+  if (codeChip) codeChip.hidden = !active;
+}
+listen('code-mode-changed', (event) => setCodeChip(!!event.payload?.active));
+
 listen('output-suppressed', (event) => {
   outputSuppressed = !!event.payload?.suppressed;
   if (dormancySuppressed() && isWaitingNow()) leaveWaiting();
@@ -304,6 +310,7 @@ listen('transcription-error', (event) => {
   try {
     const status = await invoke('get_status');
     captionAtWindow = status?.caption_position === 'window';
+    setCodeChip(!!status?.code_mode);
     if (status && status.recording) {
       applyState('recording');
       label.classList.add('mono');

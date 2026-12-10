@@ -68,7 +68,7 @@ This PRD was written as a forward-looking plan. The product has since shipped on
 - **Long-audio safety on Parakeet.** Its ONNX encoder carries a fixed positional encoding, and a single inference past roughly 400 s failed outright rather than returning partial text. Long input is now windowed at silent gaps. Accuracy on long recordings remains a property of the model rather than of the windowing, so the engine warns past 35 s and points at the Whisper backend, which segments internally and measured far better on the same audio.
 
 ### Not yet built (still aspirational in this document)
-- **Distinct coding / prose / command modes as a full mode system** (F6, Epic 2.4). A transcription profile setting and a command mode exist, but not the complete tri-mode design.
+- **Distinct coding / prose / command modes as a full mode system** (F6, Epic 2.4). Prose dictation, developer mode's per-phrase guess, code mode (every phrase is code, on its own hotkey) and command mode exist. Switching modes by voice and per-mode vocabulary bias do not.
 - **System-audio loopback beyond Windows.** Meeting mode captures system audio on Windows via WASAPI; Linux (a PulseAudio or PipeWire monitor source) and macOS (a Core Audio process tap) are not implemented, and a meeting on those platforms records microphone only.
 
 ### Platform status
@@ -453,7 +453,7 @@ All dependencies must be compatible with **MIT or Apache 2.0**. No GPL dependenc
 - [x] Voice commands work reliably
 - [x] Custom vocabulary from the codebase: tree-sitter (with lexical fallback) auto-extraction, on top of the manual user list
 - [x] Project file index built and kept up to date (gitignore-aware walk + notify file watcher, multiple roots)
-- [~] Transcription profile switching exists; full coding/prose/command modes not built
+- [~] Code mode and command mode toggle by hotkey; switching by voice and per-mode vocabulary bias not built
 - [x] System tray UI functional on Windows (macOS not yet shipped)
 
 ---

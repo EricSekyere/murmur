@@ -119,7 +119,9 @@ Notepad++, and the JetBrains IDEs. In a Python, JavaScript, TypeScript, Rust,
 Go, or Java file, a phrase that opens with one of the language's keywords is
 code too, so "for i in x" needs no symbol. A phrase that reads as an English
 sentence, such as "If the tests fail, fix them", stays a sentence, so the
-editor's chat panel is unaffected.
+editor's chat panel is unaffected. So does a lone keyword such as
+"Continue.", which is as likely a reply to a chat assistant; use code mode
+when it is code.
 
 In a code phrase:
 
@@ -146,6 +148,31 @@ compound forms such as "not equal" and "greater than or equals".
 Comparisons can also be spoken character by character or as English:
 "equals equals" and "is equal to" produce `==`, "is not equal to" produces
 `!=`, and "is greater than or equal to" produces `>=`.
+
+## Code mode
+
+Developer mode guesses, phrase by phrase, whether you are dictating code.
+When you know you are, press [[Ctrl+Shift+Comma]] or choose **Dictation >
+Code Mode** to turn on code mode. A CODE tag sits on the floating pill and a
+"Code mode" badge shows in the main window until you turn it off the same
+way. Code mode works whether or not developer mode is on, and it is off again
+after Murmur restarts. While command mode is on, phrases are commands.
+
+In code mode:
+
+- Every phrase is code, so "Continue." types `continue`.
+- Plain words become one name in the style of the open file's language:
+  "max size equals ten" types `max_size = 10` in Python and Rust, and
+  `maxSize = 10` in JavaScript, TypeScript, Go, and Java. Keywords stay
+  apart, so "return max size" types `return max_size`, and a casing keyword
+  you say still wins.
+- Words stay words inside strings and comments.
+- "literally" keeps the next word as spoken: "x equals literally dot" types
+  `x = dot`.
+
+When Murmur cannot tell the file's language, outside a supported editor or
+on macOS and Linux, words stay apart as spoken, because a terminal command is
+words too.
 
 ## Filler removal
 

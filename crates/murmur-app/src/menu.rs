@@ -26,6 +26,7 @@ const ID_SETTINGS: &str = "app:settings";
 const ID_QUIT: &str = "app:quit";
 const ID_DICTATE: &str = "app:dictate";
 const ID_COMMAND_MODE: &str = "app:command-mode";
+const ID_CODE_MODE: &str = "app:code-mode";
 const ID_COPY_LAST: &str = "app:copy-last";
 const ID_TRANSCRIBE_FILE: &str = "app:transcribe-file";
 const ID_MEETING: &str = "app:meeting";
@@ -175,6 +176,7 @@ fn build_dictation_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
         Some(ACCEL_DICTATE),
     )?;
     let command_mode = MenuItem::with_id(app, ID_COMMAND_MODE, "Command Mode", true, None::<&str>)?;
+    let code_mode = MenuItem::with_id(app, ID_CODE_MODE, "Code Mode", true, None::<&str>)?;
     // Disabled until update_menu sees stored history, like the tray item.
     let copy_last = MenuItem::with_id(
         app,
@@ -206,6 +208,7 @@ fn build_dictation_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
             &dictate,
             &transcribe_file,
             &command_mode,
+            &code_mode,
             &copy_last,
             &PredefinedMenuItem::separator(app)?,
             &meeting,
@@ -398,6 +401,7 @@ pub(crate) fn handle_event(app: &AppHandle, id: &str) {
             }
         }
         ID_COMMAND_MODE => crate::command_mode::toggle_mode(app),
+        ID_CODE_MODE => crate::code_mode::toggle_mode(app),
         ID_COPY_LAST => tray::copy_last_transcript(app),
         ID_MEETING => toggle_meeting(app),
         ID_PILL => crate::toggle_widget(app),
@@ -559,6 +563,7 @@ mod tests {
             ID_QUIT,
             ID_DICTATE,
             ID_COMMAND_MODE,
+            ID_CODE_MODE,
             ID_COPY_LAST,
             ID_MEETING,
             ID_PILL,

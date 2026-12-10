@@ -11,6 +11,7 @@ mod calibration;
 mod caption;
 mod editor_context;
 // Public: the command-mode executor is exercised by the UI layer.
+mod code_mode;
 pub mod command_exec;
 mod command_mode;
 mod commands;
@@ -23,6 +24,7 @@ mod local_api;
 mod meeting_commands;
 mod meeting_worker;
 mod menu;
+mod mode_hotkey;
 mod model_setup;
 pub mod native_actions;
 mod preview;
@@ -131,7 +133,8 @@ pub fn run() -> anyhow::Result<()> {
         murmur_core::command::PermissionStore::load(),
     )
     .context("initializing command mode context")?;
-    let command_shortcut = command_mode::hotkey_shortcut();
+    let command_shortcut = mode_hotkey::parse(command_mode::COMMAND_MODE_HOTKEY);
+    let code_shortcut = mode_hotkey::parse(code_mode::CODE_MODE_HOTKEY);
 
     tauri::Builder::default()
         // Must be the first plugin: a second launch hands off to the running
@@ -161,9 +164,17 @@ pub fn run() -> anyhow::Result<()> {
                     // The command-mode hotkey is a separate activation channel
                     // from dictation. Pressed only, so the key release does
                     // not re-toggle.
+                    let pressed =
+                        event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed;
                     if command_shortcut.as_ref() == Some(shortcut) {
-                        if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        if pressed {
                             command_mode::toggle_mode(app);
+                        }
+                        return;
+                    }
+                    if code_shortcut.as_ref() == Some(shortcut) {
+                        if pressed {
+                            code_mode::toggle_mode(app);
                         }
                         return;
                     }
@@ -207,6 +218,7 @@ pub fn run() -> anyhow::Result<()> {
             indexing: std::sync::atomic::AtomicBool::new(false),
             index_pending: std::sync::atomic::AtomicBool::new(false),
             command_mode: std::sync::atomic::AtomicBool::new(false),
+            code_mode: std::sync::atomic::AtomicBool::new(false),
             command: tokio::sync::Mutex::new(command_state),
             #[cfg(feature = "full")]
             help: Arc::new(Mutex::new(None)),
@@ -444,7 +456,8 @@ fn setup_app(
         tracing::warn!(%error, "could not notify the window that menus are ready");
     }
     register_hotkey(app, hotkey);
-    command_mode::register_hotkey(app);
+    mode_hotkey::register(app, command_mode::COMMAND_MODE_HOTKEY);
+    mode_hotkey::register(app, code_mode::CODE_MODE_HOTKEY);
     configure_widget(app, show_widget_on_start);
 
     // The roaming caption is display-only: make it click-through so it never
