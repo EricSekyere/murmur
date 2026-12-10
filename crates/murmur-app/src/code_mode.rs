@@ -13,9 +13,10 @@ pub(crate) fn toggle_mode(app: &tauri::AppHandle) {
     crate::mode_hotkey::toggle(app, &state.code_mode, "code-mode-changed");
 }
 
-/// The foreground window, by process and title.
+/// The foreground window: its handle, process and title.
 #[derive(Debug)]
 pub(crate) struct Window {
+    handle: usize,
     process: String,
     title: String,
 }
@@ -25,11 +26,13 @@ impl Window {
         CodeLanguage::from_window(&self.process, &self.title)
     }
 
-    /// The same window, even once an edit marks it unsaved: VS Code puts a
-    /// `●` before the title, other editors a `*`.
+    /// The same window showing the same file, even once an edit marks it
+    /// unsaved: VS Code puts a `●` before the title, other editors a `*`.
     fn same_as(&self, other: &Window) -> bool {
         let clean = |title: &str| title.trim_matches(['●', '•', '*', ' ']).to_string();
-        self.process == other.process && clean(&self.title) == clean(&other.title)
+        self.handle == other.handle
+            && self.process == other.process
+            && clean(&self.title) == clean(&other.title)
     }
 }
 
@@ -43,6 +46,7 @@ pub(crate) struct NamedLanguage {
 fn foreground_window() -> Option<Window> {
     let window = murmur_core::output::keyboard::foreground_window_info_public()?;
     Some(Window {
+        handle: window.handle,
         process: window.process_name?,
         title: window.title,
     })
@@ -75,8 +79,9 @@ pub(crate) fn phrase_language(state: &AppState, transcript: &str) -> Option<Code
 /// The language a phrase names ("in Python, ..."), else the editor's file,
 /// else the one last named in this same window. An untitled file or a
 /// browser editor has no file name to read, so naming the language once
-/// covers its later phrases; another window or file ends that. With no
-/// window to tell them apart, a named language covers its own phrase only.
+/// covers its later phrases there, including after a visit to another
+/// window. With no window to tell them apart, a named language covers its
+/// own phrase only.
 fn resolve(
     named: &mut Option<NamedLanguage>,
     window: Option<Window>,
@@ -100,7 +105,12 @@ mod tests {
     use super::*;
 
     fn window(process: &str, title: &str) -> Option<Window> {
+        on(1, process, title)
+    }
+
+    fn on(handle: usize, process: &str, title: &str) -> Option<Window> {
         Some(Window {
+            handle,
             process: process.to_string(),
             title: title.to_string(),
         })
@@ -128,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn another_window_or_a_named_file_ends_it() {
+    fn another_window_or_a_named_file_uses_its_own() {
         let mut named = None;
         resolve(&mut named, window("code", UNTITLED), "in rust print x");
         let terminal = resolve(&mut named, window("WindowsTerminal", "PowerShell"), "ls");
@@ -139,6 +149,25 @@ mod tests {
             "print x",
         );
         assert_eq!(file, Some(CodeLanguage::Python));
+    }
+
+    #[test]
+    fn a_named_language_outlasts_a_visit_elsewhere() {
+        let mut named = None;
+        resolve(&mut named, window("code", UNTITLED), "In Python.");
+        resolve(&mut named, window("chrome", "Docs"), "search for range");
+        let back = resolve(&mut named, window("code", UNTITLED), "print x");
+        assert_eq!(back, Some(CodeLanguage::Python));
+    }
+
+    #[test]
+    fn another_window_with_the_same_title_is_not_the_named_one() {
+        let mut named = None;
+        resolve(&mut named, on(1, "code", UNTITLED), "in rust print x");
+        assert_eq!(
+            resolve(&mut named, on(2, "code", UNTITLED), "print x"),
+            None
+        );
     }
 
     #[test]

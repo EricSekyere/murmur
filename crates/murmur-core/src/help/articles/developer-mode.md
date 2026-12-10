@@ -238,9 +238,12 @@ paren" types `print(x)`.
 
 Start a phrase with "in" and a language to write it in that language: "in
 Python, loop over users" types `for user in users:` whatever window you are
-in. Murmur remembers the language for that window, so an untitled file or a
-browser editor needs it only once; switching to another window or a named
-file ends it. Python, JavaScript, TypeScript, Rust, Go and Java can be named.
+in. Say "in Python" on its own to set the language without typing anything;
+the badge shows it. Murmur remembers the language for that window, so an
+untitled file or a browser editor needs it only once, even if you switch
+away and come back. Other windows, and files whose name shows their
+language, use their own. Python, JavaScript, TypeScript, Rust, Go and Java
+can be named.
 
 When Murmur cannot tell the file's language and you have not named one,
 outside a supported editor or on macOS and Linux, words stay apart as spoken,
