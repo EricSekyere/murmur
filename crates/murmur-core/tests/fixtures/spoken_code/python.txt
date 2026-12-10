@@ -1,4 +1,4 @@
-# Spoken Python, checked in developer mode with a .py file open.
+# Spoken Python, checked with a .py file open.
 #
 #   spoken => expected
 #
@@ -6,8 +6,13 @@
 # the way Parakeet writes it: first letter and single letters capitalised,
 # full stop added ("For I in X.").
 #
-# gap:   Murmur misses this today. The test lists gaps, and fails when one
+# Code cases run in developer mode and in code mode; prose runs in developer
+# mode only.
+#
+# gap:   both modes miss this today. The test lists gaps, and fails when one
 #        starts passing so the marker comes off and this file stays honest.
+# code:  only code mode is expected to get this: developer mode cannot tell it
+#        from a sentence ("Continue.") or has no way to join the words.
 # prose: a sentence that must come out unchanged, such as a chat message or an
 #        explanation dictated while a code file is open.
 
@@ -20,7 +25,7 @@ x equals {one twenty|one hundred twenty|one hundred and twenty|one two zero|120}
 x equals negative five => x = -5
 pi equals three point one four => pi = 3.14
 snake max size equals {ten|10} => max_size = 10
-gap: max size equals ten => max_size = 10
+code: max size equals ten => max_size = 10
 gap: x equals true => x = True
 gap: done equals false => done = False
 gap: x equals none => x = None
@@ -67,8 +72,8 @@ for index comma value in enumerate open paren items close paren colon => for ind
 for key comma value in d dot items open paren close paren colon => for key, value in d.items():
 while count less than ten colon => while count < 10:
 gap: while true colon => while True:
-break => break
-continue => continue
+code: break => break
+code: continue => continue
 
 ## functions
 def main open paren close paren colon => def main():
@@ -124,7 +129,7 @@ raise pascal value error open paren close paren => raise ValueError()
 finally colon => finally:
 with open open paren path close paren as f colon => with open(path) as f:
 assert x greater than zero => assert x > 0
-pass => pass
+code: pass => pass
 
 ## comments and strings
 gap: hash todo fix this => # todo fix this
@@ -155,8 +160,8 @@ prose: Raise an error if the list is empty.
 prose: Pass the value in.
 prose: Class names should be in Pascal case.
 prose: Lambda functions are hard to read.
-gap: prose: Continue.
-gap: prose: Try again.
+prose: Continue.
+prose: Try again.
 prose: Yes, continue.
 prose: Break it down for me.
 prose: Assert that the list is sorted.

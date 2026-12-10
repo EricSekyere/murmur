@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use crate::command::{CaseStyle, format_identifier};
 
+use super::code_mode;
+
 pub(super) struct Token<'a> {
     pub(super) start: usize,
     pub(super) end: usize,
@@ -121,7 +123,7 @@ pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>, code: boo
 }
 
 /// Which tokens before `end` sit inside a string literal.
-fn quoted_tokens(words: &[Token<'_>], end: usize) -> Vec<bool> {
+pub(super) fn quoted_tokens(words: &[Token<'_>], end: usize) -> Vec<bool> {
     let mut open: Option<&str> = None;
     words
         .iter()
@@ -195,6 +197,7 @@ fn case_words(
             word.text.chars().all(char::is_alphanumeric)
                 && horizontal_gap(&text[words[at - 1].end..word.start])
                 && case_style(word.text).is_none()
+                && !code_mode::is_held(word.text)
         })
     };
     let lower = |at: usize| words[at].text.to_ascii_lowercase();
@@ -330,7 +333,7 @@ fn is_letter(word: &str) -> bool {
 
 /// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or
 /// `//`, outside a string (`'#app'`, `'http://...'`).
-fn comment_start(text: &str) -> usize {
+pub(super) fn comment_start(text: &str) -> usize {
     let mut quote = None;
     let mut previous = None;
     for (at, ch) in text.char_indices() {

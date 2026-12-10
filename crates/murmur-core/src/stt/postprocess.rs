@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use super::code_language::CodeLanguage;
-use super::{code_dictation, spoken_numbers, symbol_spacing::SymbolWriter};
+use super::{code_dictation, code_mode, spoken_numbers, symbol_spacing::SymbolWriter};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -31,26 +31,34 @@ impl PostProcessor {
         let code = spoken_symbol
             || code_dictation::has_casing_run(&expanded, STOP_WORDS)
             || language.is_some_and(|language| language.opens_code_line(&text));
-        // Re-expanded from the raw words so a spoken "period" outlives the
-        // model's own closing mark, which is the one dropped. Letters are
-        // settled before casing so "upper x" still produces its capital.
-        let expanded = if code {
-            let letters = code_dictation::spoken_letters(&expand_symbols(
-                &code_dictation::drop_sentence_case(&text),
-            ));
-            code_dictation::detach_dunder(&letters, CodeLanguage::is_python_keyword)
-        } else {
-            expand_symbols_with(&text, Phrase::Prose).0
-        };
-        let text = correct_tech_terms(&expanded, code);
-        let text = apply_casing_formatters(&text, code);
-        // After casing, so number words already inside an identifier stay words.
-        let text = if code {
-            spoken_numbers::to_digits(&text)
-        } else {
-            text
-        };
+        if code {
+            return code_phrase(&text);
+        }
+        let text = expand_symbols_with(&text, Phrase::Prose).0;
+        let text = correct_tech_terms(&text, false);
+        let text = apply_casing_formatters(&text, false);
         code_dictation::map_layout(&text, cleanup_whitespace)
+    }
+
+    /// Code mode: every phrase is code. On top of [`PostProcessor::process_in`]'s
+    /// code handling, plain words become one name in the style of `language`
+    /// ("max size" is `max_size` in Python), and "literally" keeps the next word
+    /// as spoken. With no known language the words stay apart, since a terminal
+    /// command is words too.
+    pub fn process_code(text: &str, language: Option<CodeLanguage>) -> String {
+        if voice_commands::is_routing_phrase_with(text, |_| false) {
+            return text.to_string();
+        }
+        // Held before filler removal, which would drop the "literally".
+        let (text, held) = code_mode::hold_literals(text);
+        let text = code_phrase(&code_dictation::map_layout(&text, remove_fillers));
+        let text = match language {
+            Some(language) => {
+                code_dictation::map_layout(&text, |line| code_mode::name_words(line, language))
+            }
+            None => text,
+        };
+        held.restore(&text)
     }
 
     /// Prose cleanup for ordinary (non-developer) dictation: strip clear
@@ -63,6 +71,21 @@ impl PostProcessor {
         let text = cleanup_whitespace(&text);
         format_spoken_lists(&text)
     }
+}
+
+/// A phrase known to be code, after filler removal. Re-expanded from the raw
+/// words so a spoken "period" outlives the model's own closing mark, which is
+/// the one dropped. Letters are settled before casing so "upper x" still
+/// produces its capital.
+fn code_phrase(text: &str) -> String {
+    let letters =
+        code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(text)));
+    let text = code_dictation::detach_dunder(&letters, CodeLanguage::is_python_keyword);
+    let text = correct_tech_terms(&text, true);
+    let text = apply_casing_formatters(&text, true);
+    // After casing, so number words already inside an identifier stay words.
+    let text = spoken_numbers::to_digits(&text);
+    code_dictation::map_layout(&text, cleanup_whitespace)
 }
 
 // ─── Spoken list formatting ──────────────────────────────────────────────────
