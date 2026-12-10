@@ -315,9 +315,10 @@ fn number_words_inside_identifiers_stay_words() {
 fn in_a_known_language_a_keyword_starts_code() {
     let python = Some(CodeLanguage::Python);
     for (spoken, expected) in [
-        ("For I in X.", "for i in x"),
+        ("For I in X.", "for i in x:"),
         ("For I in range ten colon.", "for i in range 10:"),
         ("While count less than ten colon", "while count < 10:"),
+        ("While count less than ten", "while count < 10:"),
         ("Return zero.", "return 0"),
         ("Def main open paren close paren colon", "def main():"),
     ] {

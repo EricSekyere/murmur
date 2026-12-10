@@ -334,6 +334,12 @@ fn is_letter(word: &str) -> bool {
 /// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or
 /// `//`, outside a string (`'#app'`, `'http://...'`).
 pub(super) fn comment_start(text: &str) -> usize {
+    marker_start(text, "#").min(marker_start(text, "//"))
+}
+
+/// Where `marker` first appears outside a string; a `#` inside a word (`C#`)
+/// does not count.
+pub(super) fn marker_start(text: &str, marker: &str) -> usize {
     let mut quote = None;
     let mut previous = None;
     for (at, ch) in text.char_indices() {
@@ -341,8 +347,11 @@ pub(super) fn comment_start(text: &str) -> usize {
             Some(open) if ch == open => quote = None,
             Some(_) => {}
             None if matches!(ch, '\'' | '"' | '`') => quote = Some(ch),
-            None if ch == '#' && !previous.is_some_and(char::is_alphanumeric) => return at,
-            None if ch == '/' && text[at + 1..].starts_with('/') => return at,
+            None if text[at..].starts_with(marker)
+                && !(marker == "#" && previous.is_some_and(char::is_alphanumeric)) =>
+            {
+                return at;
+            }
             None => {}
         }
         previous = Some(ch);

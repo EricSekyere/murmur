@@ -4,6 +4,7 @@ mod code_dictation;
 pub mod code_language;
 mod code_mode;
 pub mod engine;
+mod language_rules;
 pub mod models;
 pub mod postprocess;
 #[cfg(any(

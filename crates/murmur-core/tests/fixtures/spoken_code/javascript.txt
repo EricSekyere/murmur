@@ -18,34 +18,34 @@ count plus plus => count++
 count minus minus => count--
 count plus equals one => count += 1
 const y equals x star two => const y = x * 2
-gap: const y equals x times two => const y = x * 2
-gap: const y equals x divided by two => const y = x / 2
+const y equals x times two => const y = x * 2
+const y equals x divided by two => const y = x / 2
 const y equals x percent two => const y = x % 2
-gap: const y equals x {mod|modulo} two => const y = x % 2
+const y equals x {mod|modulo} two => const y = x % 2
 
 ## comparisons and logic
-gap: if x triple equals y => if (x === y)
-gap: if open paren x triple equals y close paren => if (x === y)
-gap: if open paren x {triple equals|equals equals equals} y close paren open brace => if (x === y) {
-gap: if open paren x {not equals|is not equal to} y close paren => if (x != y)
-gap: if open paren x strict not equals y close paren => if (x !== y)
-gap: if open paren x double ampersand y close paren => if (x && y)
-gap: if open paren x and y close paren => if (x && y)
-gap: if open paren x double pipe y close paren => if (x || y)
-gap: if open paren x or y close paren => if (x || y)
-gap: if open paren bang done close paren => if (!done)
-gap: if open paren not done close paren => if (!done)
+if x triple equals y => if (x === y)
+if open paren x triple equals y close paren => if (x === y)
+if open paren x {triple equals|equals equals equals} y close paren open brace => if (x === y) {
+if open paren x {not equals|is not equal to} y close paren => if (x != y)
+if open paren x strict not equals y close paren => if (x !== y)
+if open paren x double ampersand y close paren => if (x && y)
+if open paren x and y close paren => if (x && y)
+if open paren x double pipe y close paren => if (x || y)
+if open paren x or y close paren => if (x || y)
+if open paren bang done close paren => if (!done)
+if open paren not done close paren => if (!done)
 const name equals user optional chaining name => const name = user?.name
 const name equals input null coalescing default => const name = input ?? default
 close brace else open brace => } else {
-gap: close brace else if open paren x less than zero close paren open brace => } else if (x < 0) {
+close brace else if open paren x less than zero close paren open brace => } else if (x < 0) {
 
 ## loops
-gap: for open paren let i equals zero semicolon i less than ten semicolon i plus plus close paren open brace => for (let i = 0; i < 10; i++) {
-gap: for open paren const item of items close paren open brace => for (const item of items) {
-gap: for const item of items => for (const item of items)
-gap: while open paren count less than ten close paren open brace => while (count < 10) {
-gap: items dot for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
+for open paren let i equals zero semicolon i less than ten semicolon i plus plus close paren open brace => for (let i = 0; i < 10; i++) {
+for open paren const item of items close paren open brace => for (const item of items) {
+for const item of items => for (const item of items)
+while open paren count less than ten close paren open brace => while (count < 10) {
+code: items dot for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
 items dot camel for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
 break semicolon => break;
 
@@ -69,15 +69,15 @@ document dot camel query selector open paren single quote hash app single quote 
 const items equals open bracket one comma two comma three close bracket => const items = [1, 2, 3]
 const items equals open bracket close bracket => const items = []
 const user equals open brace close brace => const user = {}
-gap: const user equals open brace name colon single quote john single quote comma age colon twenty three close brace => const user = { name: 'john', age: 23 }
-gap: const open brace name close brace equals user => const { name } = user
+const user equals open brace name colon single quote john single quote comma age colon twenty three close brace => const user = { name: 'john', age: 23 }
+const open brace name close brace equals user => const { name } = user
 const copy equals open bracket spread operator items close bracket => const copy = [...items]
 items dot length => items.length
 items open bracket zero close bracket => items[0]
 
 ## modules
 gap: import react from single quote react single quote => import React from 'react'
-gap: import open brace use state close brace from single quote react single quote => import { useState } from 'react'
+import open brace use state close brace from single quote react single quote => import { useState } from 'react'
 export default app => export default app
 export default function app open paren close paren open brace => export default function app() {
 const fs equals require open paren single quote fs single quote close paren => const fs = require('fs')
@@ -88,12 +88,12 @@ class pascal user extends pascal base open brace => class User extends Base {
 this dot name equals name => this.name = name
 throw new pascal error open paren single quote not found single quote close paren => throw new Error('not found')
 try open brace => try {
-gap: close brace catch open paren e close paren open brace => } catch (e) {
+close brace catch open paren e close paren open brace => } catch (e) {
 
 ## comments and strings
-gap: slash slash todo fix this => // todo fix this
+slash slash todo fix this => // todo fix this
 double slash todo fix this => // todo fix this
-gap: comment fix this later => // fix this later
+code: comment fix this later => // fix this later
 const greeting equals backtick hello backtick => const greeting = `hello`
 
 ## said as intent rather than syntax

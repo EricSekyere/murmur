@@ -247,6 +247,40 @@ impl CodeLanguage {
         self.is_keyword(word) || syntax.iter().any(|words| words.contains(&word))
     }
 
+    /// A keyword followed by a type name, which code mode writes in Pascal
+    /// case: `class User`, `new Map`, `except ValueError`. Java's `@` is one
+    /// too, since an annotation is a type: `@Override`.
+    pub(super) fn introduces_type(self, word: &str) -> bool {
+        let introducers: &[&str] = match self {
+            Self::Python => &["class", "except"],
+            Self::JavaScript => &["class", "extends", "new", "instanceof"],
+            Self::TypeScript => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "type",
+                "enum",
+            ],
+            Self::Java => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "enum",
+                "throws",
+                "@",
+            ],
+            Self::Rust => &["struct", "enum", "trait", "impl"],
+            Self::Go => &[],
+        };
+        introducers.contains(&word)
+    }
+
     /// How code mode joins plain words into a name.
     pub(super) fn name_style(self) -> CaseStyle {
         match self {
