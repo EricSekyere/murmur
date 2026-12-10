@@ -238,14 +238,20 @@ impl CodeLanguage {
     /// A phrase that opens by naming its language, "In Python, loop over
     /// users", as that language and the rest of the phrase. The words say
     /// what a terminal, an untitled file or a chat panel's window cannot.
+    /// "In Python." alone names the language with no code to follow, and its
+    /// rest is empty.
     pub fn spoken(phrase: &str) -> Option<(Self, &str)> {
         let rest = after_words(phrase.trim_start(), "in")?;
         SPOKEN_NAMES.iter().find_map(|(name, language)| {
             let rest = after_words(rest, name)?
                 .trim_start_matches([',', ':'])
                 .trim_start();
-            rest.contains(char::is_alphanumeric)
-                .then_some((*language, rest))
+            let code = if rest.contains(char::is_alphanumeric) {
+                rest
+            } else {
+                ""
+            };
+            Some((*language, code))
         })
     }
 
@@ -470,7 +476,15 @@ mod tests {
             Some((CodeLanguage::Java, "print x"))
         );
         assert_eq!(CodeLanguage::spoken("in pythonic style"), None);
-        assert_eq!(CodeLanguage::spoken("in Python."), None);
+        assert_eq!(
+            CodeLanguage::spoken("in Python."),
+            Some((CodeLanguage::Python, ""))
+        );
+        // Not Java followed by "script".
+        assert_eq!(
+            CodeLanguage::spoken("In java script."),
+            Some((CodeLanguage::JavaScript, ""))
+        );
         assert_eq!(CodeLanguage::spoken("index equals zero"), None);
     }
 }

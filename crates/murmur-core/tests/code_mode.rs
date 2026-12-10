@@ -360,3 +360,12 @@ fn a_loop_names_its_item_for_irregular_plurals() {
         "for (const person of people) {"
     );
 }
+
+#[test]
+fn a_language_named_alone_types_nothing() {
+    assert_eq!(PostProcessor::process_code("In Python.", None), "");
+    assert_eq!(
+        PostProcessor::process_code("In java script.", Some(Python)),
+        ""
+    );
+}

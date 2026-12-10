@@ -54,6 +54,9 @@ impl PostProcessor {
             return text.to_string();
         }
         let (language, text) = match CodeLanguage::spoken(text) {
+            // "In Python." only names the language, which the app keeps for
+            // the window.
+            Some((_, "")) => return String::new(),
             Some((named, rest)) => (Some(named), rest),
             None => (language, text),
         };
