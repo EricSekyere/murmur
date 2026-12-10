@@ -1,0 +1,122 @@
+# Spoken JavaScript, checked in developer mode with a .js file open.
+# Same format as python.txt.
+
+## declarations
+const x equals {ten|10} => const x = 10
+let i equals zero => let i = 0
+let total equals {one twenty|one hundred and twenty|one two zero} => let total = 120
+camel user name equals double quote john double quote => userName = "john"
+const camel user name equals single quote john single quote => const userName = 'john'
+gap: const user name equals single quote john single quote => const userName = 'john'
+let done equals false => let done = false
+const x equals null => const x = null
+const x equals undefined => const x = undefined
+const x equals ten semicolon => const x = 10;
+
+## arithmetic and updates
+count plus plus => count++
+count minus minus => count--
+count plus equals one => count += 1
+const y equals x star two => const y = x * 2
+gap: const y equals x times two => const y = x * 2
+gap: const y equals x divided by two => const y = x / 2
+const y equals x percent two => const y = x % 2
+gap: const y equals x {mod|modulo} two => const y = x % 2
+
+## comparisons and logic
+gap: if x triple equals y => if (x === y)
+gap: if open paren x triple equals y close paren => if (x === y)
+gap: if open paren x {triple equals|equals equals equals} y close paren open brace => if (x === y) {
+gap: if open paren x {not equals|is not equal to} y close paren => if (x != y)
+gap: if open paren x strict not equals y close paren => if (x !== y)
+gap: if open paren x double ampersand y close paren => if (x && y)
+gap: if open paren x and y close paren => if (x && y)
+gap: if open paren x double pipe y close paren => if (x || y)
+gap: if open paren x or y close paren => if (x || y)
+gap: if open paren bang done close paren => if (!done)
+gap: if open paren not done close paren => if (!done)
+const name equals user optional chaining name => const name = user?.name
+const name equals input null coalescing default => const name = input ?? default
+close brace else open brace => } else {
+gap: close brace else if open paren x less than zero close paren open brace => } else if (x < 0) {
+
+## loops
+gap: for open paren let i equals zero semicolon i less than ten semicolon i plus plus close paren open brace => for (let i = 0; i < 10; i++) {
+gap: for open paren const item of items close paren open brace => for (const item of items) {
+gap: for const item of items => for (const item of items)
+gap: while open paren count less than ten close paren open brace => while (count < 10) {
+gap: items dot for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
+gap: items dot camel for each open paren item fat arrow console dot log open paren item close paren close paren => items.forEach(item => console.log(item))
+break semicolon => break;
+
+## functions and calls
+function add open paren a comma b close paren open brace => function add(a, b) {
+const add equals open paren a comma b close paren fat arrow a plus b => const add = (a, b) => a + b
+return a plus b => return a + b
+return null => return null
+return true => return true
+console dot log open paren x close paren => console.log(x)
+console dot log open paren single quote hello single quote close paren => console.log('hello')
+gap: console log x => console.log(x)
+gap: await fetch open paren url close paren => await fetch(url)
+gap: const response equals await fetch open paren url close paren => const response = await fetch(url)
+const data equals await response dot json open paren close paren => const data = await response.json()
+async function main open paren close paren open brace => async function main() {
+gap: document dot query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
+gap: document dot camel query selector open paren single quote hash app single quote close paren => document.querySelector('#app')
+
+## objects and arrays
+const items equals open bracket one comma two comma three close bracket => const items = [1, 2, 3]
+const items equals open bracket close bracket => const items = []
+const user equals open brace close brace => const user = {}
+gap: const user equals open brace name colon single quote john single quote comma age colon twenty three close brace => const user = { name: 'john', age: 23 }
+gap: const open brace name close brace equals user => const { name } = user
+const copy equals open bracket spread operator items close bracket => const copy = [...items]
+items dot length => items.length
+items open bracket zero close bracket => items[0]
+
+## modules
+gap: import react from single quote react single quote => import React from 'react'
+gap: import open brace use state close brace from single quote react single quote => import { useState } from 'react'
+export default app => export default app
+export default function app open paren close paren open brace => export default function app() {
+const fs equals require open paren single quote fs single quote close paren => const fs = require('fs')
+
+## classes and errors
+class pascal user open brace => class User {
+gap: class pascal user extends pascal base open brace => class User extends Base {
+this dot name equals name => this.name = name
+throw new pascal error open paren single quote not found single quote close paren => throw new Error('not found')
+try open brace => try {
+gap: close brace catch open paren e close paren open brace => } catch (e) {
+
+## comments and strings
+gap: slash slash todo fix this => // todo fix this
+double slash todo fix this => // todo fix this
+gap: comment fix this later => // fix this later
+const greeting equals backtick hello backtick => const greeting = `hello`
+
+## said as intent rather than syntax
+gap: set x to ten => x = 10
+gap: log x to the console => console.log(x)
+gap: call show results with sum => showResults(sum)
+
+## prose that must stay prose
+prose: If the tests fail, fix them.
+prose: This function returns the total.
+prose: Can you convert this to an arrow function?
+prose: Explain what this component does.
+prose: Why is this promise never resolved?
+prose: For now we should leave it.
+prose: Return to the previous screen.
+prose: Export the report as a PDF.
+prose: Import the data before you run it.
+prose: Let me know when it is done.
+gap: prose: Const values cannot be reassigned.
+gap: prose: New tab, please.
+gap: prose: Continue.
+gap: prose: Try again.
+gap: prose: Await the result before you use it.
+prose: Delete the old files.
+prose: Switch to the main branch.
+prose: Default to the first option.
