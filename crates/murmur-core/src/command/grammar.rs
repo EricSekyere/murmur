@@ -143,8 +143,17 @@ impl Grammar {
     /// The whole normalized input must be consumed; trailing words reject the
     /// match, so a command can never fire from inside a longer sentence.
     pub fn match_phrase(&self, input: &str) -> Option<Match> {
-        let normalized = normalize(input);
-        let words: Vec<&str> = normalized.split_whitespace().collect();
+        self.match_words(&normalize(input))
+    }
+
+    /// [`Grammar::match_phrase`], with free-text slots keeping their words as
+    /// spoken: a dictated string keeps its capitals.
+    pub fn match_phrase_keeping_case(&self, input: &str) -> Option<Match> {
+        self.match_words(input.trim().trim_end_matches(['.', '!', '?', ',']))
+    }
+
+    fn match_words(&self, phrase: &str) -> Option<Match> {
+        let words: Vec<&str> = phrase.split_whitespace().collect();
         if words.is_empty() {
             return None;
         }
@@ -322,7 +331,7 @@ fn match_tokens(tokens: &[Token], words: &[&str], slots: &mut HashMap<String, Sl
     };
     match first {
         Token::Word(expected) => words.split_first().is_some_and(|(head, tail)| {
-            *head == expected.as_str() && match_tokens(rest, tail, slots)
+            same_word(head, expected) && match_tokens(rest, tail, slots)
         }),
         Token::Group { branches, optional } => match_group(branches, *optional, rest, words, slots),
         Token::Slot { name, kind } => match_slot(name, kind, rest, words, slots),
@@ -393,8 +402,13 @@ fn strip_words<'a, 'w>(words: &'a [&'w str], prefix: &[String]) -> Option<&'a [&
     let (head, tail) = words.split_at(prefix.len());
     head.iter()
         .zip(prefix)
-        .all(|(w, p)| *w == p.as_str())
+        .all(|(w, p)| same_word(w, p))
         .then_some(tail)
+}
+
+/// A heard word against a pattern word, which is lowercase already.
+fn same_word(heard: &str, expected: &str) -> bool {
+    heard == expected || heard.to_lowercase() == expected
 }
 
 #[cfg(test)]
@@ -468,6 +482,24 @@ mod tests {
             Some(&SlotValue::Text("feed the cat".into()))
         );
         assert_eq!(m.slots.get("hour"), Some(&SlotValue::Number(9)));
+    }
+
+    #[test]
+    fn a_slot_can_keep_the_spoken_case() {
+        let g = built(&[("set", "set [the] {target} to {value}")]);
+        let m = g
+            .match_phrase_keeping_case("Set the Name to quote Bob quote.")
+            .expect("matches");
+        assert_eq!(m.slots.get("target"), Some(&SlotValue::Text("Name".into())));
+        assert_eq!(
+            m.slots.get("value"),
+            Some(&SlotValue::Text("quote Bob quote".into()))
+        );
+        let lowered = matched(&g, "Set the Name to quote Bob quote.");
+        assert_eq!(
+            lowered.slots.get("value"),
+            Some(&SlotValue::Text("quote bob quote".into()))
+        );
     }
 
     #[test]

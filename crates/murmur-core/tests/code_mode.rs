@@ -242,3 +242,74 @@ fn only_the_files_own_comment_marker_starts_a_comment() {
         "x = \"a\\\" b\""
     );
 }
+
+#[test]
+fn intent_becomes_the_statement_it_describes() {
+    assert_eq!(code(Python, "Loop over the users."), "for user in users:");
+    assert_eq!(
+        code(JavaScript, "Loop over the users."),
+        "for (const user of users) {"
+    );
+    assert_eq!(
+        code(Go, "For each user in users."),
+        "for _, user := range users {"
+    );
+    assert_eq!(code(Rust, "Loop over the users."), "for user in &users {");
+    assert_eq!(code(Java, "Print total."), "System.out.println(total)");
+    assert_eq!(code(Python, "Set max size to ten."), "max_size = 10");
+    assert_eq!(code(JavaScript, "Set max size to ten."), "maxSize = 10");
+    assert_eq!(
+        code(
+            Python,
+            "If the count is greater than ten, then print the count."
+        ),
+        "if count > 10: print(count)"
+    );
+    assert_eq!(
+        code(
+            Python,
+            "Define a function called fetch data taking url and retries."
+        ),
+        "def fetch_data(url, retries):"
+    );
+    assert_eq!(
+        code(TypeScript, "Create a class called http client."),
+        "class HttpClient {"
+    );
+}
+
+#[test]
+fn intent_slots_keep_strings_as_spoken() {
+    assert_eq!(
+        code(Python, "set name to double quote Bob Smith double quote"),
+        "name = \"Bob Smith\""
+    );
+    assert_eq!(
+        code(
+            JavaScript,
+            "call greet with double quote rock and roll double quote and x"
+        ),
+        "greet(\"rock and roll\", x)"
+    );
+}
+
+#[test]
+fn a_phrase_can_name_its_language() {
+    assert_eq!(
+        PostProcessor::process_code("In Python, loop over users.", None),
+        "for user in users:"
+    );
+    assert_eq!(code(Python, "In Rust, print x."), "println!(\"{}\", x)");
+}
+
+#[test]
+fn intent_is_code_mode_only() {
+    for sentence in [
+        "Loop over the users.",
+        "Set the table to ten.",
+        "Print the report.",
+    ] {
+        assert_eq!(PostProcessor::process_in(sentence, Some(Python)), sentence);
+    }
+    assert_eq!(code(Python, "print open paren x close paren"), "print(x)");
+}

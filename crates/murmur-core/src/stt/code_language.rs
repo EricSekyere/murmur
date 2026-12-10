@@ -53,6 +53,27 @@ const EXTENSIONS: &[(&str, CodeLanguage)] = &[
     ("java", CodeLanguage::Java),
 ];
 
+/// How a language is said, longest first so "java script" is not Java.
+const SPOKEN_NAMES: &[(&str, CodeLanguage)] = &[
+    ("java script", CodeLanguage::JavaScript),
+    ("javascript", CodeLanguage::JavaScript),
+    ("type script", CodeLanguage::TypeScript),
+    ("typescript", CodeLanguage::TypeScript),
+    ("python", CodeLanguage::Python),
+    ("golang", CodeLanguage::Go),
+    ("go", CodeLanguage::Go),
+    ("rust", CodeLanguage::Rust),
+    ("java", CodeLanguage::Java),
+];
+
+/// `text` after its opening `words`, matched whole and without case.
+fn after_words<'a>(text: &'a str, words: &str) -> Option<&'a str> {
+    let head = text.get(..words.len())?;
+    let rest = &text[words.len()..];
+    (head.eq_ignore_ascii_case(words) && !rest.starts_with(char::is_alphanumeric))
+        .then(|| rest.trim_start())
+}
+
 /// Words that open a line of code in each language. Operators such as `and`
 /// or `in` are left out: they never start a line but often start a sentence.
 const PYTHON: &[&str] = &[
@@ -212,6 +233,20 @@ impl CodeLanguage {
                     .map(|(_, ext)| ext.to_ascii_lowercase())
             })
             .find_map(|ext| Self::from_extension(&ext))
+    }
+
+    /// A phrase that opens by naming its language, "In Python, loop over
+    /// users", as that language and the rest of the phrase. The words say
+    /// what a terminal, an untitled file or a chat panel's window cannot.
+    pub fn spoken(phrase: &str) -> Option<(Self, &str)> {
+        let rest = after_words(phrase.trim_start(), "in")?;
+        SPOKEN_NAMES.iter().find_map(|(name, language)| {
+            let rest = after_words(rest, name)?
+                .trim_start_matches([',', ':'])
+                .trim_start();
+            rest.contains(char::is_alphanumeric)
+                .then_some((*language, rest))
+        })
     }
 
     /// The language's name, for screen readers: "Python".
@@ -418,5 +453,24 @@ mod tests {
                 "{sentence}"
             );
         }
+    }
+
+    #[test]
+    fn a_phrase_can_name_its_language() {
+        assert_eq!(
+            CodeLanguage::spoken("In Python, loop over users."),
+            Some((CodeLanguage::Python, "loop over users."))
+        );
+        assert_eq!(
+            CodeLanguage::spoken("in java script set x to ten"),
+            Some((CodeLanguage::JavaScript, "set x to ten"))
+        );
+        assert_eq!(
+            CodeLanguage::spoken("in Java: print x"),
+            Some((CodeLanguage::Java, "print x"))
+        );
+        assert_eq!(CodeLanguage::spoken("in pythonic style"), None);
+        assert_eq!(CodeLanguage::spoken("in Python."), None);
+        assert_eq!(CodeLanguage::spoken("index equals zero"), None);
     }
 }

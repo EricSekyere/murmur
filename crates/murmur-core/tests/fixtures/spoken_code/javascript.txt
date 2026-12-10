@@ -57,7 +57,7 @@ return null => return null
 return true => return true
 console dot log open paren x close paren => console.log(x)
 console dot log open paren single quote hello single quote close paren => console.log('hello')
-gap: console log x => console.log(x)
+code: console log x => console.log(x)
 await fetch open paren url close paren => await fetch(url)
 const response equals await fetch open paren url close paren => const response = await fetch(url)
 const data equals await response dot json open paren close paren => const data = await response.json()
@@ -97,9 +97,15 @@ code: comment fix this later => // fix this later
 const greeting equals backtick hello backtick => const greeting = `hello`
 
 ## said as intent rather than syntax
-gap: set x to ten => x = 10
-gap: log x to the console => console.log(x)
-gap: call show results with sum => showResults(sum)
+code: set x to ten => x = 10
+code: log x to the console => console.log(x)
+code: call show results with sum => showResults(sum)
+code: for each user in users => for (const user of users) {
+code: loop over the active users => for (const user of activeUsers) {
+code: loop {ten|10} times => for (let i = 0; i < 10; i++) {
+code: increment count => count++
+code: function get user taking id => function getUser(id) {
+code: if done then return => if (done) return
 
 ## prose that must stay prose
 prose: If the tests fail, fix them.
