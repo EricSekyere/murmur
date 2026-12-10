@@ -162,6 +162,8 @@ language's own spelling and layout:
 - **Python:** "true", "false" and "none" become `True`, `False` and `None`.
   A line that opens a block ends with a colon: "if x greater than ten" types
   `if x > 10:`, "else if" types `elif`, and "def main" types `def main():`.
+  A statement after the condition stays on its line, so "if done, return"
+  types `if done: return`.
   "f double quote hello double quote" types `f"hello"`.
 - **JavaScript, TypeScript, Java, Go and Rust:** "and", "or" and "not" become
   `&&`, `||` and `!`. JavaScript, TypeScript and Java wrap a condition in
@@ -196,7 +198,8 @@ In code mode:
   C family.
 - "at" at the start of a phrase is a decorator: "at property" types
   `@property`, and in Java "at override" types `@Override`.
-- Words stay words inside strings and comments.
+- Plain words are not joined into names inside strings and comments; a
+  casing keyword you say there still applies.
 - "literally" keeps the next word as spoken: "x equals literally dot" types
   `x = dot`.
 

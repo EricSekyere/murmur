@@ -102,6 +102,10 @@ impl SymbolWriter {
 
     fn spacing(&mut self, spoken: &str, symbol: &str) -> (Edge, Edge) {
         if let Some(index) = ["'", "\"", "`"].iter().position(|quote| *quote == symbol) {
+            // `\"` is a quote character inside the string, not its end.
+            if self.quotes[index] && self.out.ends_with('\\') {
+                return (Tight, Preserve);
+            }
             self.quotes[index] = !self.quotes[index];
             return if self.quotes[index] {
                 (Preserve, Tight)
@@ -153,6 +157,11 @@ impl SymbolWriter {
             .trim_start()
             .starts_with(|ch: char| ch.is_alphanumeric() || ch == '(');
         operand_before && operand_after
+    }
+
+    /// Inside a spoken string, where operator words are text: "good times".
+    pub(super) fn in_string(&self) -> bool {
+        self.quotes.iter().any(|open| *open)
     }
 
     /// Nothing written yet on this line, so a tab or space indents it.

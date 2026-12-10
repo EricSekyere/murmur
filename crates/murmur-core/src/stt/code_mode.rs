@@ -3,8 +3,10 @@
 
 use crate::command::{CaseStyle, format_identifier};
 
-use super::code_dictation::{comment_start, horizontal_gap, quoted_tokens, tokens};
+use super::code_dictation::{horizontal_gap, quoted_tokens, tokens};
 use super::code_language::CodeLanguage;
+use super::code_layout::python_soft_keyword;
+use super::language_rules::comment_boundary;
 
 const ESCAPE: &str = "literally";
 
@@ -73,7 +75,7 @@ impl HeldWords {
 /// comment, stay apart.
 pub(super) fn name_words(text: &str, language: CodeLanguage) -> String {
     let words = tokens(text);
-    let code_end = comment_start(text);
+    let code_end = comment_boundary(text, language);
     let quoted = quoted_tokens(&words, code_end);
     let plain = |i: usize| {
         let word = &words[i];
@@ -84,6 +86,7 @@ pub(super) fn name_words(text: &str, language: CodeLanguage) -> String {
             && !quoted[i]
             && word.text.bytes().all(|byte| byte.is_ascii_lowercase())
             && (member || !language.is_reserved(word.text))
+            && !python_soft_keyword(text, &words, i, language)
             && !glued(before, &text[word.end..])
     };
     let mut out = String::with_capacity(text.len());

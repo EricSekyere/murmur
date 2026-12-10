@@ -2,7 +2,7 @@
 //! style, and words stay words in strings, comments and after "literally".
 
 use murmur_core::stt::code_language::CodeLanguage::{
-    self, Java, JavaScript, Python, Rust, TypeScript,
+    self, Go, Java, JavaScript, Python, Rust, TypeScript,
 };
 use murmur_core::stt::postprocess::PostProcessor;
 
@@ -187,5 +187,58 @@ fn operator_words_are_code_only_in_a_code_phrase() {
     assert_eq!(
         PostProcessor::process_prose("I said it three times."),
         "I said it three times."
+    );
+}
+
+#[test]
+fn the_speech_models_punctuation_becomes_layout() {
+    assert_eq!(code(Python, "Else, if x greater than ten."), "elif x > 10:");
+    assert_eq!(
+        code(Python, "If x is greater than ten, return y."),
+        "if x > 10: return y"
+    );
+    assert_eq!(code(JavaScript, "if not done return"), "if (!done) return");
+    assert_eq!(
+        code(
+            JavaScript,
+            "if x greater than zero open brace return true semicolon close brace"
+        ),
+        "if (x > 0) { return true; }"
+    );
+}
+
+#[test]
+fn soft_keywords_and_short_names_survive() {
+    assert_eq!(code(Python, "match status"), "match status:");
+    assert_eq!(
+        code(Python, "match equals re dot match open paren x close paren"),
+        "match = re.match(x)"
+    );
+    assert_eq!(
+        code(Go, "if err not equals nil open brace"),
+        "if err != nil {"
+    );
+}
+
+#[test]
+fn only_the_files_own_comment_marker_starts_a_comment() {
+    assert_eq!(
+        code(Python, "x equals ten double slash max size"),
+        "x = 10 // max_size"
+    );
+    assert_eq!(
+        code(JavaScript, "this dot hash enabled equals not ready"),
+        "this.#enabled = !ready"
+    );
+    assert_eq!(
+        code(JavaScript, "x equals double quote good times double quote"),
+        "x = \"good times\""
+    );
+    assert_eq!(
+        code(
+            JavaScript,
+            "x equals double quote a backslash double quote b double quote"
+        ),
+        "x = \"a\\\" b\""
     );
 }

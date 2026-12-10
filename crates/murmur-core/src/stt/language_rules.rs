@@ -1,39 +1,25 @@
-//! What a code phrase owes its file's language: Python's `True` and block
-//! colon, the C family's `&&` and `if (`, and each language's comment marker.
+//! The words a code phrase spells its file's language's way: Python's
+//! `True`, the C family's `&&`, a decorator's `@`, and the comment marker.
 //!
 //! Words are spelled before code mode joins names, so `x and y` is `x && y`
-//! rather than one name; a line is shaped after, so `def get user` becomes
-//! `def get_user():` rather than splitting the name.
+//! rather than one name. The line's layout is `code_layout`'s.
 
-use super::code_dictation::{
-    Token, comment_start, horizontal_gap, marker_start, quoted_tokens, tokens,
-};
+use super::code_dictation::{horizontal_gap, marker_start, quoted_tokens, tokens};
 use super::code_language::CodeLanguage;
 use super::code_mode::glued;
-
-/// Python's statements that open a block, and so end with a colon.
-const PYTHON_BLOCKS: &[&str] = &[
-    "if", "elif", "else", "for", "while", "def", "class", "try", "except", "finally", "with",
-];
-
-/// Statements whose condition the C family writes in parentheses.
-const CONDITIONS: &[&str] = &["if", "for", "while", "switch", "catch"];
 
 fn is_python(language: CodeLanguage) -> bool {
     language == CodeLanguage::Python
 }
 
-/// Languages that write a condition in parentheses: `if (x)`. Go and Rust
-/// do not.
-fn parenthesises_conditions(language: CodeLanguage) -> bool {
-    matches!(
-        language,
-        CodeLanguage::JavaScript | CodeLanguage::TypeScript | CodeLanguage::Java
-    )
+pub(super) fn comment_marker(language: CodeLanguage) -> &'static str {
+    if is_python(language) { "#" } else { "//" }
 }
 
-fn comment_marker(language: CodeLanguage) -> &'static str {
-    if is_python(language) { "#" } else { "//" }
+/// Where a comment begins in `language`: only its own marker counts, since
+/// `this.#count` is a JavaScript field and `a // b` is Python's floor division.
+pub(super) fn comment_boundary(text: &str, language: CodeLanguage) -> usize {
+    marker_start(text, comment_marker(language))
 }
 
 /// "comment fix this later" opens a comment, as a spoken "hash" would.
@@ -74,13 +60,35 @@ fn spelling(word: &str, language: CodeLanguage) -> Option<&'static str> {
 }
 
 /// Rust's `mod` declaring a module, which opens a line or follows `pub`,
-/// `pub(crate)` or an attribute: `#[cfg(test)] mod tests`.
+/// `pub(crate)` or an attribute (`#[cfg(test)] mod tests`). After any other
+/// operand, such as `f()` or `items[0]`, it is the remainder.
 fn declares_module(before: &str, language: CodeLanguage) -> bool {
     let before = before.trim_end();
+    let last_word = |text: &str| text.trim_end().rsplit(char::is_whitespace).next() == Some("pub");
     language == CodeLanguage::Rust
         && (before.is_empty()
-            || before.ends_with([')', ']'])
-            || before.rsplit(char::is_whitespace).next() == Some("pub"))
+            || last_word(before)
+            || bracket_opening(before, '(', ')').is_some_and(|open| last_word(&before[..open]))
+            || bracket_opening(before, '[', ']').is_some_and(|open| before[..open].ends_with('#')))
+}
+
+/// Where the bracket that `text`'s last character closes was opened.
+fn bracket_opening(text: &str, open: char, close: char) -> Option<usize> {
+    if !text.ends_with(close) {
+        return None;
+    }
+    let mut depth = 0_usize;
+    for (at, ch) in text.char_indices().rev() {
+        if ch == close {
+            depth += 1;
+        } else if ch == open {
+            depth -= 1;
+            if depth == 0 {
+                return Some(at);
+            }
+        }
+    }
+    None
 }
 
 /// A line that opens with "at" is a decorator or annotation: `@property`.
@@ -105,7 +113,7 @@ pub(super) fn decorate(text: &str, language: CodeLanguage) -> String {
 /// comments: `True` in Python, `&&` and `!done` in the C family.
 pub(super) fn spell_words(text: &str, language: CodeLanguage) -> String {
     let words = tokens(text);
-    let code_end = comment_start(text);
+    let code_end = comment_boundary(text, language);
     let quoted = quoted_tokens(&words, code_end);
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
@@ -135,235 +143,6 @@ pub(super) fn spell_words(text: &str, language: CodeLanguage) -> String {
     }
     out.push_str(&text[cursor..]);
     out
-}
-
-/// Shapes a line the way `language` writes it: Python's block colon and
-/// `def main():`, the C family's `if (x)`, and a spaced comment marker.
-pub(super) fn shape_line(text: &str, language: CodeLanguage) -> String {
-    // Only the language's own marker: `this.#count` is a JavaScript field and
-    // `a // b` is Python's floor division.
-    let (code, comment) = text.split_at(marker_start(text, comment_marker(language)));
-    let mut code = space_conditions(code.trim_end());
-    if is_python(language) {
-        code = python_block(&glue_string_prefixes(&code));
-    } else if parenthesises_conditions(language) {
-        code = parenthesise_condition(&code);
-    }
-    if matches!(
-        language,
-        CodeLanguage::JavaScript | CodeLanguage::TypeScript
-    ) {
-        code = space_braces(&code);
-    }
-    let comment = spaced_comment(comment, language);
-    match (code.is_empty(), comment.is_empty()) {
-        (_, true) => code,
-        (true, false) => comment,
-        // PEP 8 keeps two spaces before an inline comment.
-        (false, false) if is_python(language) => format!("{code}  {comment}"),
-        (false, false) => format!("{code} {comment}"),
-    }
-}
-
-/// `if(x)` reads as a call; a statement keeps its space: `if (x)`. A member
-/// is a call: `promise.catch(e)`.
-fn space_conditions(code: &str) -> String {
-    let words = tokens(code);
-    let mut out = String::with_capacity(code.len() + 2);
-    let mut cursor = 0;
-    for pair in words.windows(2) {
-        let [keyword, paren] = pair else { continue };
-        let statement = (CONDITIONS.contains(&keyword.text) || keyword.text == "elif")
-            && !code[..keyword.start].ends_with('.');
-        if statement && paren.text == "(" && keyword.end == paren.start {
-            out.push_str(&code[cursor..keyword.end]);
-            out.push(' ');
-            cursor = keyword.end;
-        }
-    }
-    out.push_str(&code[cursor..]);
-    out
-}
-
-/// Prettier's spacing inside a brace pair on one line: `{ useState }`.
-fn space_braces(code: &str) -> String {
-    let mut gaps = Vec::new();
-    let mut opens = Vec::new();
-    let mut quote = None;
-    for (at, ch) in code.char_indices() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            Some(_) => {}
-            None => match ch {
-                '\'' | '"' | '`' => quote = Some(ch),
-                '{' => opens.push(at),
-                '}' => {
-                    let Some(open) = opens.pop() else { continue };
-                    let inside = &code[open + 1..at];
-                    if !inside.trim().is_empty() {
-                        if !inside.starts_with(' ') {
-                            gaps.push(open + 1);
-                        }
-                        if !inside.ends_with(' ') {
-                            gaps.push(at);
-                        }
-                    }
-                }
-                _ => {}
-            },
-        }
-    }
-    gaps.sort_unstable();
-    let mut out = String::with_capacity(code.len() + gaps.len());
-    let mut cursor = 0;
-    for gap in gaps {
-        out.push_str(&code[cursor..gap]);
-        out.push(' ');
-        cursor = gap;
-    }
-    out.push_str(&code[cursor..]);
-    out
-}
-
-/// Python's string prefixes belong to the string: `f"hello"`, `rb'\d'`.
-const STRING_PREFIXES: &[&str] = &["f", "r", "b", "u", "rb", "br", "fr", "rf"];
-
-fn glue_string_prefixes(code: &str) -> String {
-    let mut out = String::with_capacity(code.len());
-    let mut quote = None;
-    for ch in code.chars() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            Some(_) => {}
-            None if matches!(ch, '\'' | '"') => {
-                quote = Some(ch);
-                let before = out.trim_end_matches(' ');
-                let word_start = before
-                    .char_indices()
-                    .rev()
-                    .find(|(_, ch)| !(ch.is_alphanumeric() || *ch == '_'))
-                    .map_or(0, |(at, ch)| at + ch.len_utf8());
-                let prefix = &before[word_start..];
-                if before.len() < out.len()
-                    && STRING_PREFIXES.contains(&prefix.to_ascii_lowercase().as_str())
-                {
-                    out.truncate(before.len());
-                }
-            }
-            None => {}
-        }
-        out.push(ch);
-    }
-    out
-}
-
-/// The statement keyword a line opens with, after any `}` and `else` that
-/// close the block before it (`} else if`).
-fn statement(words: &[Token<'_>]) -> Option<usize> {
-    let start = words
-        .iter()
-        .position(|word| !matches!(word.text, "}" | "async"))?;
-    match words.get(start) {
-        Some(word)
-            if word.text == "else"
-                && words.get(start + 1).is_some_and(|next| next.text == "if") =>
-        {
-            Some(start + 1)
-        }
-        Some(_) => Some(start),
-        None => None,
-    }
-}
-
-/// Python: `else if` is `elif`, a bare `def main` takes its parentheses, and a
-/// block statement ends with a colon unless the line already has one.
-fn python_block(code: &str) -> String {
-    let code = match code.strip_prefix("else if ") {
-        Some(rest) => format!("elif {rest}"),
-        None => code.to_string(),
-    };
-    let words = tokens(&code);
-    let Some(keyword) = statement(&words) else {
-        return code;
-    };
-    if !PYTHON_BLOCKS.contains(&words[keyword].text) {
-        return code;
-    }
-    let mut code = code.clone();
-    // The whole identifier, which may be `get_user` after code mode names it.
-    if words[keyword].text == "def" {
-        let name_start = words.get(keyword + 1).map_or(code.len(), |name| name.start);
-        let name_len = code[name_start..]
-            .find(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
-            .unwrap_or(code.len() - name_start);
-        if name_len > 0 && matches!(code[name_start + name_len..].trim(), "" | ":") {
-            code.insert_str(name_start + name_len, "()");
-        }
-    }
-    if !has_top_level_colon(&code) {
-        code.push(':');
-    }
-    code
-}
-
-/// A colon outside brackets and strings: a one-liner (`if x: return y`) or the
-/// block colon already spoken.
-fn has_top_level_colon(code: &str) -> bool {
-    let mut depth = 0_i32;
-    let mut quote = None;
-    for ch in code.chars() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            Some(_) => {}
-            None => match ch {
-                '\'' | '"' | '`' => quote = Some(ch),
-                '(' | '[' | '{' => depth += 1,
-                ')' | ']' | '}' => depth -= 1,
-                ':' if depth <= 0 => return true,
-                _ => {}
-            },
-        }
-    }
-    false
-}
-
-/// The C family: "if x triple equals y" is `if (x === y)`, keeping a trailing
-/// `{` outside the parentheses.
-fn parenthesise_condition(code: &str) -> String {
-    let words = tokens(code);
-    let Some(keyword) = statement(&words) else {
-        return code.to_string();
-    };
-    let (Some(first), Some(last)) = (words.get(keyword + 1), words.last()) else {
-        return code.to_string();
-    };
-    if !CONDITIONS.contains(&words[keyword].text) || matches!(first.text, "(" | "{") {
-        return code.to_string();
-    }
-    let brace = last.text == "{" && words.len() > keyword + 2;
-    let end = if brace { last.start } else { code.len() };
-    let condition = code[first.start..end].trim_end();
-    let tail = if brace { " {" } else { "" };
-    format!("{}({condition}){tail}", &code[..first.start])
-}
-
-/// The comment with one space after its marker: `# fix this`, `// fix this`.
-/// Repeated marks stay together (`## Usage`), and a `!` is part of the marker
-/// (`#!/usr/bin/env python`, Rust's `//!`).
-fn spaced_comment(comment: &str, language: CodeLanguage) -> String {
-    let marker = comment_marker(language);
-    let Some(rest) = comment.strip_prefix(marker) else {
-        return comment.to_string();
-    };
-    let body = rest.trim_start_matches(&marker[..1]);
-    if body.starts_with('!') {
-        return comment.to_string();
-    }
-    let marks = &rest[..rest.len() - body.len()];
-    match body.trim_start() {
-        "" => format!("{marker}{marks}"),
-        body => format!("{marker}{marks} {body}"),
-    }
 }
 
 #[cfg(test)]
@@ -405,89 +184,43 @@ mod tests {
     }
 
     #[test]
-    fn python_blocks_end_with_one_colon() {
-        assert_eq!(shape_line("if x > 10", Python), "if x > 10:");
-        assert_eq!(shape_line("if x > 10:", Python), "if x > 10:");
-        assert_eq!(shape_line("if x: return y", Python), "if x: return y");
-        assert_eq!(shape_line("def f(x: int)", Python), "def f(x: int):");
-        assert_eq!(shape_line("def main", Python), "def main():");
-        assert_eq!(shape_line("else if x", Python), "elif x:");
-        assert_eq!(shape_line("x = 1", Python), "x = 1");
-    }
-
-    #[test]
-    fn a_colon_goes_before_an_inline_comment() {
-        assert_eq!(shape_line("if x #check", Python), "if x:  # check");
-        assert_eq!(shape_line("x = 1 #default", Python), "x = 1  # default");
-        assert_eq!(shape_line("#todo", Python), "# todo");
-    }
-
-    #[test]
-    fn the_c_family_parenthesises_a_condition() {
-        assert_eq!(shape_line("if x === y", JavaScript), "if (x === y)");
-        assert_eq!(shape_line("if(x === y) {", JavaScript), "if (x === y) {");
-        assert_eq!(
-            shape_line("} else if x < 0 {", JavaScript),
-            "} else if (x < 0) {"
-        );
-        assert_eq!(
-            shape_line("for const item of items", JavaScript),
-            "for (const item of items)"
-        );
-        assert_eq!(shape_line("x = 1 //note", JavaScript), "x = 1 // note");
-    }
-
-    #[test]
-    fn a_member_is_not_a_statement() {
-        assert_eq!(
-            shape_line("promise.catch(e)", JavaScript),
-            "promise.catch(e)"
-        );
+    fn a_member_is_not_spelled() {
         assert_eq!(spell_words("x.not", JavaScript), "x.not");
     }
 
     #[test]
-    fn javascript_spaces_the_inside_of_braces() {
+    fn strings_and_comments_keep_their_words() {
         assert_eq!(
-            shape_line("import {useState} from 'react'", JavaScript),
-            "import { useState } from 'react'"
+            spell_words("x = \"say \\\" none\"", Python),
+            "x = \"say \\\" none\""
         );
-        assert_eq!(shape_line("x = {a: {b}}", JavaScript), "x = { a: { b } }");
-        assert_eq!(shape_line("x = {}", JavaScript), "x = {}");
-        assert_eq!(shape_line("s = '{a}'", JavaScript), "s = '{a}'");
+        assert_eq!(spell_words("x = 1 # none", Python), "x = 1 # none");
+        // Not comments in these languages.
         assert_eq!(
-            shape_line("use std::{fmt, io};", Rust),
-            "use std::{fmt, io};"
+            spell_words("this.#enabled = not ready", JavaScript),
+            "this.#enabled = !ready"
+        );
+        assert_eq!(spell_words("x = a // b or c", Python), "x = a // b or c");
+    }
+
+    #[test]
+    fn rust_operators_are_not_module_declarations() {
+        assert_eq!(spell_words("let x = f() mod 2", Rust), "let x = f() % 2");
+        assert_eq!(
+            spell_words("let y = items[0] mod 2", Rust),
+            "let y = items[0] % 2"
+        );
+        assert_eq!(
+            spell_words("pub(in crate::a) mod b;", Rust),
+            "pub(in crate::a) mod b;"
         );
     }
 
     #[test]
-    fn python_string_prefixes_join_the_string() {
-        assert_eq!(
-            shape_line("x = f \"hi {name}\"", Python),
-            "x = f\"hi {name}\""
-        );
-        assert_eq!(shape_line("x = rb '\\d'", Python), "x = rb'\\d'");
-        assert_eq!(shape_line("x = elif \"a\"", Python), "x = elif \"a\"");
-        assert_eq!(
-            shape_line("x = 'a' if f else 'b'", Python),
-            "x = 'a' if f else 'b'"
-        );
-        assert_eq!(shape_line("x = naïf \"a\"", Python), "x = naïf \"a\"");
-        assert_eq!(shape_line("x = é f \"a\"", Python), "x = é f\"a\"");
-    }
-
-    #[test]
-    fn markers_and_instructions_are_left_alone() {
-        assert_eq!(
-            shape_line("#!/usr/bin/env python", Python),
-            "#!/usr/bin/env python"
-        );
-        assert_eq!(shape_line("//! Crate docs", Rust), "//! Crate docs");
+    fn comment_out_is_an_instruction() {
         assert_eq!(
             open_comment("comment out the line above", Python),
             "comment out the line above"
         );
-        assert_eq!(shape_line("if {", JavaScript), "if {");
     }
 }

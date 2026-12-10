@@ -533,8 +533,6 @@ fn a_casing_word_after_an_article_is_english() {
 
 #[test]
 fn a_one_word_casing_run_does_not_make_a_sentence_code() {
-    assert_eq!(
-        PostProcessor::process("Famous snake killers, a garter snake is all the same."),
-        "Famous killers, a garter snake is all the same."
-    );
+    let sentence = "Famous snake killers, a garter snake is all the same.";
+    assert_eq!(PostProcessor::process(sentence), sentence);
 }

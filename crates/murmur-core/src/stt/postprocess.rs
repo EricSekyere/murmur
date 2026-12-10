@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use super::code_language::CodeLanguage;
 use super::symbol_spacing::{CODE_WORDS, SymbolWriter};
-use super::{code_dictation, code_mode, language_rules, spoken_numbers};
+use super::{code_dictation, code_layout, code_mode, language_rules, spoken_numbers};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -104,7 +104,7 @@ fn code_phrase(text: &str, language: Option<CodeLanguage>) -> String {
 fn shape_code(text: &str, language: Option<CodeLanguage>) -> String {
     match language {
         Some(language) => {
-            code_dictation::map_layout(text, |line| language_rules::shape_line(line, language))
+            code_dictation::map_layout(text, |line| code_layout::shape_line(line, language))
         }
         None => text.to_string(),
     }
@@ -233,11 +233,10 @@ fn remove_fillers(text: &str) -> String {
     result = remove_like_filler(&result);
 
     result = remove_hesitations(&result, |token| {
-        // A single m can be a code identifier; prose keeps its existing policy.
-        !token
-            .trim_matches(|c: char| !c.is_alphanumeric())
-            .eq_ignore_ascii_case("m")
-            && is_hesitation(token)
+        // A single m, or Go's err, can be a code identifier; prose keeps its
+        // existing policy.
+        let word = token.trim_matches(|c: char| !c.is_alphanumeric());
+        !word.eq_ignore_ascii_case("m") && !word.eq_ignore_ascii_case("err") && is_hesitation(token)
     });
     collapse_stutters(&result)
 }
@@ -643,9 +642,10 @@ fn expand_symbols_with(text: &str, phrase: Phrase) -> (String, bool) {
         let mut matched = false;
 
         for &(spoken, symbol) in SYMBOL_MAP.iter() {
-            let prose_word = CODE_WORDS.contains(&spoken)
-                || (INDENTATION.contains(&spoken) && !result.at_line_start());
-            if phrase == Phrase::Prose && prose_word {
+            let code_word = CODE_WORDS.contains(&spoken);
+            let prose_word =
+                code_word || (INDENTATION.contains(&spoken) && !result.at_line_start());
+            if (phrase == Phrase::Prose && prose_word) || (code_word && result.in_string()) {
                 continue;
             }
             let slen = spoken.len();
