@@ -313,3 +313,50 @@ fn intent_is_code_mode_only() {
     }
     assert_eq!(code(Python, "print open paren x close paren"), "print(x)");
 }
+
+#[test]
+fn intent_slots_keep_strings_and_numbers_whole() {
+    assert_eq!(
+        code(JavaScript, "call add with one hundred and five"),
+        "add(105)"
+    );
+    assert_eq!(
+        code(
+            JavaScript,
+            "if done then call log with double quote then double quote"
+        ),
+        "if (done) log(\"then\")"
+    );
+    assert_eq!(
+        code(
+            Python,
+            "if name is equal to double quote then double quote then return"
+        ),
+        "if name == \"then\": return"
+    );
+    assert_eq!(
+        code(JavaScript, "set greeting to \"hello, world\"."),
+        "greeting = \"hello, world\""
+    );
+}
+
+#[test]
+fn a_call_said_with_brackets_is_written_once() {
+    assert_eq!(code(Python, "call foo open paren close paren"), "foo()");
+    assert_eq!(
+        code(JavaScript, "call get user open paren id close paren"),
+        "getUser(id)"
+    );
+}
+
+#[test]
+fn a_loop_names_its_item_for_irregular_plurals() {
+    assert_eq!(
+        code(Python, "loop over the cookies"),
+        "for cookie in cookies:"
+    );
+    assert_eq!(
+        code(JavaScript, "loop over the people"),
+        "for (const person of people) {"
+    );
+}

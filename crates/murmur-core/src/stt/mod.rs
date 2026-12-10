@@ -7,6 +7,7 @@ mod code_layout;
 mod code_mode;
 mod code_templates;
 pub mod engine;
+mod intent_slots;
 mod language_rules;
 pub mod models;
 pub mod postprocess;

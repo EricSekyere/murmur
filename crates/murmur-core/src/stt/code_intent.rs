@@ -11,9 +11,11 @@ use std::sync::OnceLock;
 
 use super::code_language::CodeLanguage;
 use super::code_templates::{
-    Step, class_header, count_loop, each_loop, function_header, if_then, print_line, step,
+    Step, class_header, count_loop, each_loop, function_header, if_then, item_name, print_line,
+    step,
 };
-use crate::command::{CaseStyle, Grammar, Match, SlotValue, format_identifier};
+use super::intent_slots::{Slots, hold_strings};
+use crate::command::Grammar;
 
 /// Patterns in priority order: the first to match the whole phrase wins, so a
 /// longer form ("log x to the console", "call f with x") precedes its prefix.
@@ -65,11 +67,15 @@ pub(super) fn scaffold(
     if phrase.split_whitespace().count() > MAX_INTENT_WORDS || spans_lines(phrase) {
         return None;
     }
+    // Trimmed first, so the model's full stop is not held inside a closing
+    // string.
+    let (held, strings) = hold_strings(phrase.trim_end().trim_end_matches(['.', '!', '?']));
     // The speech model's commas ("If x is greater than ten, then print x.")
     // become words of their own, so a pattern's "then" still matches.
-    let matched = grammar().match_phrase_keeping_case(&phrase.replace(", ", " , "))?;
+    let matched = grammar().match_phrase_keeping_case(&held.replace(", ", " , "))?;
     let slots = Slots {
         matched: &matched,
+        strings: &strings,
         expression,
     };
     render(&matched.command_id, &slots, language)
@@ -129,167 +135,24 @@ fn render(id: &str, slots: &Slots<'_>, language: CodeLanguage) -> Option<String>
             };
             step(&slots.name("target"), way, None, language)
         }
-        "print" if !opens_with_paren(&slots.spoken("value")) => {
-            print_line(&slots.code("value"), language)
-        }
+        "print" if !slots.opens_with_paren("value") => print_line(&slots.code("value"), language),
+        // "call get user open paren id close paren" says the call in full.
+        "call" if slots.has_brackets("function") => slots
+            .spoken("arguments")
+            .is_empty()
+            .then(|| slots.code("function"))?,
         "call" => format!("{}({})", slots.name("function"), slots.list("arguments")),
-        "function" if !spoken_brackets(&slots.spoken("name"), &slots.spoken("parameters")) => {
+        "function" if !slots.has_brackets("name") && !slots.has_brackets("parameters") => {
             function_header(&slots.name("name"), &slots.list("parameters"), language)
         }
         "class" => class_header(&slots.type_name("name"), language),
         "if" => {
-            let body = slots.spoken("body");
-            let body =
-                scaffold(&body, language, slots.expression).unwrap_or_else(|| slots.write(&body));
+            let body = scaffold(&slots.spoken("body"), language, slots.expression)
+                .unwrap_or_else(|| slots.code("body"));
             if_then(&slots.code("condition"), &body, language)
         }
         _ => return None,
     })
-}
-
-/// The matched slots, written as code on demand.
-struct Slots<'a> {
-    matched: &'a Match,
-    expression: &'a dyn Fn(&str) -> String,
-}
-
-impl Slots<'_> {
-    /// The slot's words as spoken, with the model's commas back in place.
-    fn spoken(&self, slot: &str) -> String {
-        match self.matched.slots.get(slot) {
-            Some(SlotValue::Text(text)) => text
-                .replace(" ,", ",")
-                .trim_matches(|ch: char| ch == ',' || ch.is_whitespace())
-                .to_string(),
-            _ => String::new(),
-        }
-    }
-
-    fn code(&self, slot: &str) -> String {
-        self.write(&self.spoken(slot))
-    }
-
-    /// Spoken words as code, without the "the" that natural speech puts
-    /// before a name: "if the count is over ten" is about `count`.
-    fn write(&self, spoken: &str) -> String {
-        (self.expression)(&without_the(spoken))
-    }
-
-    /// A name, without the article it was said with: "the total" is `total`.
-    fn name(&self, slot: &str) -> String {
-        (self.expression)(without_article(&self.spoken(slot)))
-    }
-
-    fn type_name(&self, slot: &str) -> String {
-        format_identifier(without_article(&self.spoken(slot)), CaseStyle::Pascal)
-    }
-
-    /// "a and b" or "a comma b" as `a, b`.
-    fn list(&self, slot: &str) -> String {
-        list_items(&self.spoken(slot))
-            .iter()
-            .map(|item| (self.expression)(item))
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-}
-
-/// `spoken` without "the", except inside a spoken string.
-fn without_the(spoken: &str) -> String {
-    let mut quoted = false;
-    spoken
-        .split_whitespace()
-        .filter(|word| {
-            let lower = word.to_lowercase();
-            if matches!(lower.as_str(), "quote" | "backtick") {
-                quoted = !quoted;
-            }
-            quoted || lower != "the"
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn without_article(spoken: &str) -> &str {
-    match spoken.split_once(' ') {
-        Some((article, rest)) if ["the", "a", "an"].contains(&article.to_lowercase().as_str()) => {
-            rest
-        }
-        _ => spoken,
-    }
-}
-
-/// The items of a spoken list, split at "and", "comma" or the model's comma,
-/// but not inside a spoken string: "double quote rock and roll double quote"
-/// is one item.
-fn list_items(spoken: &str) -> Vec<String> {
-    let mut items = vec![String::new()];
-    let mut quoted = false;
-    for word in spoken.split_whitespace() {
-        let bare = word.trim_end_matches(',');
-        let lower = bare.to_lowercase();
-        if matches!(lower.as_str(), "quote" | "backtick") {
-            quoted = !quoted;
-        }
-        let separator = !quoted && matches!(lower.as_str(), "and" | "comma");
-        if !separator && let Some(item) = items.last_mut() {
-            if !item.is_empty() {
-                item.push(' ');
-            }
-            item.push_str(if quoted { word } else { bare });
-        }
-        if separator || (!quoted && word.ends_with(',')) {
-            items.push(String::new());
-        }
-    }
-    items.retain(|item| !item.is_empty());
-    items
-}
-
-/// "print open paren x close paren" is syntax already.
-fn opens_with_paren(spoken: &str) -> bool {
-    let lower = spoken.to_lowercase();
-    lower.starts_with('(') || lower.starts_with("open paren") || lower.starts_with("paren")
-}
-
-/// "function add open paren a close paren open brace" is syntax already.
-fn spoken_brackets(name: &str, parameters: &str) -> bool {
-    [name, parameters].iter().any(|spoken| {
-        let lower = spoken.to_lowercase();
-        lower.contains(['(', '{']) || lower.contains("paren") || lower.contains("brace")
-    })
-}
-
-/// "loop over users" names its item `user`; a collection with no plural to
-/// undo ("data") gives `item`.
-fn item_name(collection: &str, language: CodeLanguage) -> String {
-    let last = collection
-        .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
-        .find(|part| !part.is_empty())
-        .unwrap_or_default();
-    let segment = last.rsplit('_').next().unwrap_or(last);
-    let segment = segment
-        .rfind(char::is_uppercase)
-        .map_or(segment, |at| &segment[at..]);
-    singular(&segment.to_lowercase())
-        .filter(|item| !language.is_reserved(item))
-        .unwrap_or_else(|| "item".to_string())
-}
-
-fn singular(word: &str) -> Option<String> {
-    let stem = if let Some(stem) = word.strip_suffix("ies") {
-        format!("{stem}y")
-    } else if ["sses", "xes", "ches", "shes"]
-        .iter()
-        .any(|suffix| word.ends_with(suffix))
-    {
-        word[..word.len() - 2].to_string()
-    } else if word.ends_with('s') && !word.ends_with("ss") {
-        word[..word.len() - 1].to_string()
-    } else {
-        return None;
-    };
-    (stem.len() > 1 && stem.chars().all(|ch| ch.is_ascii_alphabetic())).then_some(stem)
 }
 
 #[cfg(test)]
@@ -341,15 +204,6 @@ mod tests {
             intent("For each entry in the log entries.", Python).as_deref(),
             Some("for entry in log_entries:")
         );
-    }
-
-    #[test]
-    fn an_item_comes_from_the_collections_last_word() {
-        assert_eq!(item_name("activeUsers", JavaScript), "user");
-        assert_eq!(item_name("self.classes", Python), "item");
-        assert_eq!(item_name("addresses", Python), "address");
-        assert_eq!(item_name("entries", Python), "entry");
-        assert_eq!(item_name("data", Python), "item");
     }
 
     #[test]
@@ -417,6 +271,14 @@ mod tests {
             Some("println!(\"{}\", x)")
         );
         assert_eq!(intent("print open paren x close paren", Python), None);
+        assert_eq!(
+            intent("call get user open paren id close paren", JavaScript).as_deref(),
+            Some("get_user_open_paren_id_close_paren")
+        );
+        assert_eq!(
+            intent("call add with one hundred and five", Python).as_deref(),
+            Some("add(one_hundred_and_five)")
+        );
     }
 
     #[test]
@@ -465,8 +327,12 @@ mod tests {
     #[test]
     fn the_is_dropped_outside_strings() {
         assert_eq!(
-            without_the("the count and double quote the end double quote"),
-            "count and double quote the end double quote"
+            intent(
+                "print the count and double quote the end double quote",
+                Python
+            )
+            .as_deref(),
+            Some("print(count_and_double_quote_the_end_double_quote)")
         );
         assert_eq!(
             intent("If the count is over ten, then print the count.", Python).as_deref(),
@@ -475,12 +341,27 @@ mod tests {
     }
 
     #[test]
-    fn a_list_keeps_its_strings_whole() {
+    fn a_word_inside_a_string_ends_no_slot() {
         assert_eq!(
-            list_items("double quote rock and roll double quote and x"),
-            ["double quote rock and roll double quote", "x"]
+            intent(
+                "if name equals double quote then double quote then return",
+                JavaScript
+            )
+            .as_deref(),
+            Some("if (name_equals_double_quote_then_double_quote) return")
         );
-        assert_eq!(list_items("a, b comma c"), ["a", "b", "c"]);
+        assert_eq!(
+            intent(
+                "call f with double quote rock and roll double quote and x",
+                Go
+            )
+            .as_deref(),
+            Some("f(double_quote_rock_and_roll_double_quote, x)")
+        );
+        assert_eq!(
+            intent("Set message to \"go to bed\".", Python).as_deref(),
+            Some("message = \"go_to_bed\"")
+        );
     }
 
     #[test]

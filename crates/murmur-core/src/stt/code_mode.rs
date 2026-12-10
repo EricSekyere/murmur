@@ -10,20 +10,24 @@ use super::language_rules::comment_boundary;
 
 const ESCAPE: &str = "literally";
 
-/// Stands in for an escaped word while the pipeline runs. It carries a digit,
-/// so it is never a plain word, a number word or a spoken symbol, and nothing
-/// rewrites or joins it.
+/// Starts the placeholder for an escaped word while the pipeline runs.
 const HELD: &str = "murmurheld";
 
-/// Words said after "literally", in order, until [`HeldWords::restore`].
-pub(super) struct HeldWords(Vec<String>);
+/// Words held out of the pipeline, in order, until [`HeldWords::restore`].
+/// A placeholder is the marker, an index and `x`: it carries a digit, so it is
+/// never a plain word, a number word or a spoken symbol, and nothing rewrites
+/// or joins it. Each use has its own marker, so placeholders never collide.
+pub(super) struct HeldWords {
+    marker: &'static str,
+    words: Vec<String>,
+}
 
 /// Replaces each "literally <word>" with a placeholder that the pipeline
 /// passes through untouched.
 pub(super) fn hold_literals(text: &str) -> (String, HeldWords) {
     let words = tokens(text);
     let mut out = String::with_capacity(text.len());
-    let mut held = Vec::new();
+    let mut held = HeldWords::new(HELD);
     let mut cursor = 0;
     let mut i = 0;
     while let [escape, word, ..] = &words[i..] {
@@ -32,14 +36,13 @@ pub(super) fn hold_literals(text: &str) -> (String, HeldWords) {
             && horizontal_gap(&text[escape.end..word.start]);
         if escaped {
             out.push_str(&text[cursor..escape.start]);
-            out.push_str(&format!("{HELD}{}x", held.len()));
-            held.push(word.text.to_string());
+            out.push_str(&held.hold(word.text));
             cursor = word.end;
         }
         i += if escaped { 2 } else { 1 };
     }
     out.push_str(&text[cursor..]);
-    (out, HeldWords(held))
+    (out, held)
 }
 
 pub(super) fn is_held(word: &str) -> bool {
@@ -47,16 +50,30 @@ pub(super) fn is_held(word: &str) -> bool {
 }
 
 impl HeldWords {
+    pub(super) fn new(marker: &'static str) -> Self {
+        Self {
+            marker,
+            words: Vec::new(),
+        }
+    }
+
+    /// The placeholder that stands in for `words` until restored.
+    pub(super) fn hold(&mut self, words: &str) -> String {
+        let placeholder = format!("{}{}x", self.marker, self.words.len());
+        self.words.push(words.to_string());
+        placeholder
+    }
+
     pub(super) fn restore(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         let mut cursor = 0;
         for word in tokens(text) {
             let held = word
                 .text
-                .strip_prefix(HELD)
+                .strip_prefix(self.marker)
                 .and_then(|rest| rest.strip_suffix('x'))
                 .and_then(|index| index.parse::<usize>().ok())
-                .and_then(|index| self.0.get(index));
+                .and_then(|index| self.words.get(index));
             if let Some(held) = held {
                 out.push_str(&text[cursor..word.start]);
                 out.push_str(held);

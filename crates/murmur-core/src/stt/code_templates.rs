@@ -27,6 +27,63 @@ pub(super) fn each_loop(item: &str, collection: &str, language: CodeLanguage) ->
     }
 }
 
+/// Plurals the suffix rules get wrong: "cookies" is not `cooky`.
+const IRREGULAR_PLURALS: &[(&str, &str)] = &[
+    ("aliases", "alias"),
+    ("analyses", "analysis"),
+    ("buses", "bus"),
+    ("children", "child"),
+    ("cookies", "cookie"),
+    ("indices", "index"),
+    ("matrices", "matrix"),
+    ("movies", "movie"),
+    ("people", "person"),
+    ("statuses", "status"),
+    ("vertices", "vertex"),
+    ("zombies", "zombie"),
+];
+
+/// The same word in both numbers, so the loop's item cannot be named for it.
+const SAME_IN_PLURAL: &[&str] = &["news", "series", "species"];
+
+/// "loop over users" names its item `user`; a collection with no plural to
+/// undo ("data") gives `item`.
+pub(super) fn item_name(collection: &str, language: CodeLanguage) -> String {
+    let last = collection
+        .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+        .find(|part| !part.is_empty())
+        .unwrap_or_default();
+    let segment = last.rsplit('_').next().unwrap_or(last);
+    let segment = segment
+        .rfind(char::is_uppercase)
+        .map_or(segment, |at| &segment[at..]);
+    singular(&segment.to_lowercase())
+        .filter(|item| !language.is_reserved(item))
+        .unwrap_or_else(|| "item".to_string())
+}
+
+fn singular(word: &str) -> Option<String> {
+    if SAME_IN_PLURAL.contains(&word) {
+        return None;
+    }
+    if let Some((_, one)) = IRREGULAR_PLURALS.iter().find(|(many, _)| *many == word) {
+        return Some((*one).to_string());
+    }
+    let stem = if let Some(stem) = word.strip_suffix("ies") {
+        format!("{stem}y")
+    } else if ["sses", "xes", "ches", "shes"]
+        .iter()
+        .any(|suffix| word.ends_with(suffix))
+    {
+        word[..word.len() - 2].to_string()
+    } else if word.ends_with('s') && !word.ends_with("ss") {
+        word[..word.len() - 1].to_string()
+    } else {
+        return None;
+    };
+    (stem.len() > 1 && stem.chars().all(|ch| ch.is_ascii_alphabetic())).then_some(stem)
+}
+
 /// A loop from `start` up to, not including, `end`, as Python's `range` reads.
 /// Without a spoken index, Python and Rust leave it unnamed.
 pub(super) fn count_loop(
@@ -119,5 +176,29 @@ pub(super) fn if_then(condition: &str, body: &str, language: CodeLanguage) -> St
         CodeLanguage::Python => format!("if {condition}: {body}"),
         _ if c_like(language) => format!("if ({condition}) {body}"),
         _ => format!("if {condition} {{ {body} }}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use CodeLanguage::{JavaScript, Python};
+
+    #[test]
+    fn an_item_comes_from_the_collections_last_word() {
+        assert_eq!(item_name("activeUsers", JavaScript), "user");
+        assert_eq!(item_name("self.classes", Python), "item");
+        assert_eq!(item_name("addresses", Python), "address");
+        assert_eq!(item_name("entries", Python), "entry");
+        assert_eq!(item_name("data", Python), "item");
+    }
+
+    #[test]
+    fn irregular_plurals_name_their_item() {
+        assert_eq!(item_name("cookies", Python), "cookie");
+        assert_eq!(item_name("user_statuses", Python), "status");
+        assert_eq!(item_name("people", JavaScript), "person");
+        assert_eq!(item_name("indices", Python), "index");
+        assert_eq!(item_name("series", Python), "item");
     }
 }
