@@ -20,6 +20,11 @@ cloud tools, and AI tools.
 | "kubernetes" | Kubernetes |
 | "postgres" | PostgreSQL |
 
+In a code phrase, only corrections that are code themselves apply: "use
+state" still becomes `useState`, but `url`, `django` and `lambda` keep the
+spelling code needs. Strings are left as spoken, so a module name such as
+`'react'` stays lowercase, and a comment gets every correction.
+
 ## Spoken symbol expansion
 
 Spoken operators and punctuation become real symbols.
@@ -63,7 +68,9 @@ Quotes pair within each phrase: "single quote john single quote" becomes
 "Open angle" and "close angle" form brackets (`Vec<T>`); "less than" and
 "greater than" are spaced comparison operators.
 
-Within a phrase, "new line" and "tab" preserve line breaks and tabs.
+Within a phrase, "new line" and "tab" preserve line breaks and tabs. In a
+sentence, "tab" and "space" are ordinary words unless they start a line, so
+"open a new tab" types the words while "new line tab return x" indents.
 Whole-phrase editing commands such as "new line",
 "new paragraph", and "press tab", plus snippet triggers, still work as
 they do outside developer mode. Prefix a command or snippet with "literally"
@@ -88,9 +95,15 @@ also produces `getUserName`. Existing camel boundaries are respected:
 
 The keyword collects words until the next casing keyword, a stop word (like
 "and" or "the"), a symbol, punctuation, a line break, a tab, or the end of
-the phrase. Numbers stay part of the name: "camel base 64 encode" produces
-`base64Encode`. "snake max size equals 10" produces `max_size = 10`, and
+the phrase. "as", "extends" and "implements" end a name too, so "class
+pascal user extends pascal base" produces `class User extends Base`. Numbers
+stay part of the name: "camel base 64 encode" produces `base64Encode`. "snake max size equals 10" produces `max_size = 10`, and
 "camel get user open paren id close paren" produces `getUser(id)`.
+
+After "dot", a casing keyword names the member: "items dot camel for each"
+produces `items.forEach`. In a code phrase a name may start with "is", "on",
+"to", "for", "with" or "from", so "camel is valid equals true" produces
+`isValid = true`.
 
 ## Code phrases and numbers
 

@@ -35,14 +35,15 @@ impl PostProcessor {
         // model's own closing mark, which is the one dropped. Letters are
         // settled before casing so "upper x" still produces its capital.
         let expanded = if code {
-            code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(
-                &text,
-            )))
+            let letters = code_dictation::spoken_letters(&expand_symbols(
+                &code_dictation::drop_sentence_case(&text),
+            ));
+            code_dictation::detach_dunder(&letters, CodeLanguage::is_python_keyword)
         } else {
-            expanded
+            expand_symbols_with(&text, Phrase::Prose).0
         };
-        let text = correct_tech_terms(&expanded);
-        let text = apply_casing_formatters(&text);
+        let text = correct_tech_terms(&expanded, code);
+        let text = apply_casing_formatters(&text, code);
         // After casing, so number words already inside an identifier stay words.
         let text = if code {
             spoken_numbers::to_digits(&text)
@@ -557,12 +558,26 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     ]
 });
 
+/// Layout words that are ordinary words in a sentence unless they indent a
+/// line: "open a new tab" keeps its word, "new line tab return x" indents.
+const INDENTATION: &[&str] = &["tab", "space"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phrase {
+    Code,
+    Prose,
+}
+
 fn expand_symbols(text: &str) -> String {
-    expand_symbols_signal(text).0
+    expand_symbols_with(text, Phrase::Code).0
 }
 
 /// Expand spoken symbols, also reporting whether any code symbol was spoken.
 fn expand_symbols_signal(text: &str) -> (String, bool) {
+    expand_symbols_with(text, Phrase::Code)
+}
+
+fn expand_symbols_with(text: &str, phrase: Phrase) -> (String, bool) {
     // ASCII-lowercase keeps `lower` byte-aligned with `text` (see remove_phrase_ci);
     // spoken-symbol keys are ASCII, so a length-changing char no longer desyncs
     // the offset-indexed match and silently drops the expansion.
@@ -574,6 +589,9 @@ fn expand_symbols_signal(text: &str) -> (String, bool) {
         let mut matched = false;
 
         for &(spoken, symbol) in SYMBOL_MAP.iter() {
+            if phrase == Phrase::Prose && INDENTATION.contains(&spoken) && !result.at_line_start() {
+                continue;
+            }
             let slen = spoken.len();
             if lower.get(i..i + slen) == Some(spoken)
                 && is_word_boundary(text, i)
@@ -830,19 +848,40 @@ static TECH_TERMS: LazyLock<HashMap<String, &str>> = LazyLock::new(|| {
     map
 });
 
-fn correct_tech_terms(text: &str) -> String {
-    code_dictation::correct_terms(text, &TECH_TERMS)
+fn correct_tech_terms(text: &str, code: bool) -> String {
+    code_dictation::correct_terms(text, &TECH_TERMS, code)
 }
 
 // ─── Casing Formatters ───────────────────────────────────────────────────────
 
+/// Words that end a casing run. `as`, `extends` and `implements` join two
+/// names, as in `except ValueError as e` and `class User extends Base`.
 const STOP_WORDS: &[&str] = &[
-    "and", "then", "or", "but", "the", "a", "an", "to", "in", "on", "for", "with", "from", "that",
-    "this", "is", "it", "of",
+    "and",
+    "then",
+    "or",
+    "but",
+    "the",
+    "a",
+    "an",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "from",
+    "that",
+    "this",
+    "is",
+    "it",
+    "of",
+    "as",
+    "extends",
+    "implements",
 ];
 
-fn apply_casing_formatters(text: &str) -> String {
-    code_dictation::apply_casing(text, STOP_WORDS)
+fn apply_casing_formatters(text: &str, code: bool) -> String {
+    code_dictation::apply_casing(text, STOP_WORDS, code)
 }
 
 /// `pub(crate)` so parameterized snippet transforms reuse the exact casing
@@ -1120,7 +1159,7 @@ mod tests {
     #[test]
     fn tech_terms_languages() {
         assert_eq!(
-            correct_tech_terms("I use typescript and python"),
+            correct_tech_terms("I use typescript and python", false),
             "I use TypeScript and Python"
         );
     }
@@ -1128,7 +1167,7 @@ mod tests {
     #[test]
     fn tech_terms_acronyms() {
         assert_eq!(
-            correct_tech_terms("the api returns json over http"),
+            correct_tech_terms("the api returns json over http", false),
             "the API returns JSON over HTTP"
         );
     }
@@ -1136,7 +1175,7 @@ mod tests {
     #[test]
     fn tech_terms_multi_word() {
         assert_eq!(
-            correct_tech_terms("use next js with vs code"),
+            correct_tech_terms("use next js with vs code", false),
             "use Next.js with VS Code"
         );
     }
@@ -1144,7 +1183,7 @@ mod tests {
     #[test]
     fn tech_terms_react_hooks() {
         assert_eq!(
-            correct_tech_terms("call use state and use effect"),
+            correct_tech_terms("call use state and use effect", false),
             "call useState and useEffect"
         );
     }
@@ -1152,7 +1191,7 @@ mod tests {
     #[test]
     fn tech_terms_with_punctuation() {
         assert_eq!(
-            correct_tech_terms("I like typescript."),
+            correct_tech_terms("I like typescript.", false),
             "I like TypeScript."
         );
     }
@@ -1196,7 +1235,7 @@ mod tests {
     #[test]
     fn casing_camel() {
         assert_eq!(
-            apply_casing_formatters("camel get user name"),
+            apply_casing_formatters("camel get user name", false),
             "getUserName"
         );
     }
@@ -1204,7 +1243,7 @@ mod tests {
     #[test]
     fn casing_snake() {
         assert_eq!(
-            apply_casing_formatters("snake get user name"),
+            apply_casing_formatters("snake get user name", false),
             "get_user_name"
         );
     }
@@ -1212,7 +1251,7 @@ mod tests {
     #[test]
     fn casing_pascal() {
         assert_eq!(
-            apply_casing_formatters("pascal user service"),
+            apply_casing_formatters("pascal user service", false),
             "UserService"
         );
     }
@@ -1220,20 +1259,23 @@ mod tests {
     #[test]
     fn casing_kebab() {
         assert_eq!(
-            apply_casing_formatters("kebab my component"),
+            apply_casing_formatters("kebab my component", false),
             "my-component"
         );
     }
 
     #[test]
     fn casing_upper() {
-        assert_eq!(apply_casing_formatters("upper max retries"), "MAX_RETRIES");
+        assert_eq!(
+            apply_casing_formatters("upper max retries", false),
+            "MAX_RETRIES"
+        );
     }
 
     #[test]
     fn casing_stops_at_stop_word() {
         assert_eq!(
-            apply_casing_formatters("camel get user and then do stuff"),
+            apply_casing_formatters("camel get user and then do stuff", false),
             "getUser and then do stuff"
         );
     }
@@ -1241,7 +1283,7 @@ mod tests {
     #[test]
     fn casing_consecutive() {
         assert_eq!(
-            apply_casing_formatters("camel get user snake set value"),
+            apply_casing_formatters("camel get user snake set value", false),
             "getUser set_value"
         );
     }

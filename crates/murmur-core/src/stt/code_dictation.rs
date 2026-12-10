@@ -40,24 +40,29 @@ pub(super) fn horizontal_gap(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_whitespace() && !is_layout(c))
 }
 
-pub(super) fn attached_to_joiner(text: &str, token: &Token<'_>) -> bool {
-    let is_joiner = |ch| matches!(ch, '_' | '-' | '/' | '\\' | '.' | ':' | '?');
-    if text[..token.start]
+fn is_joiner(ch: char) -> bool {
+    matches!(ch, '_' | '-' | '/' | '\\' | '.' | ':' | '?')
+}
+
+fn joined_before(text: &str, token: &Token<'_>) -> bool {
+    text[..token.start]
         .chars()
         .next_back()
         .is_some_and(is_joiner)
-    {
-        return true;
-    }
+}
+
+fn joined_after(text: &str, token: &Token<'_>) -> bool {
     let tail = &text[token.end..];
-    if tail.starts_with(['_', '-', '/', '\\']) {
-        return true;
-    }
     // A sentence-ending dot/colon/question mark is punctuation, not a member access.
-    tail.starts_with(['.', ':', '?'])
-        && tail
-            .trim_start_matches(is_joiner)
-            .starts_with(char::is_alphanumeric)
+    tail.starts_with(['_', '-', '/', '\\'])
+        || (tail.starts_with(['.', ':', '?'])
+            && tail
+                .trim_start_matches(is_joiner)
+                .starts_with(char::is_alphanumeric))
+}
+
+pub(super) fn attached_to_joiner(text: &str, token: &Token<'_>) -> bool {
+    joined_before(text, token) || joined_after(text, token)
 }
 
 pub(super) fn map_layout(text: &str, transform: impl Fn(&str) -> String) -> String {
@@ -70,8 +75,14 @@ pub(super) fn map_layout(text: &str, transform: impl Fn(&str) -> String) -> Stri
     out
 }
 
-pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>) -> String {
+/// Corrects the spelling of tech terms. In a code phrase only corrections that
+/// are code themselves apply, and none inside a string, so `fetch(url)`,
+/// `import django` and `'react'` keep their spelling; a comment is prose and
+/// gets every correction.
+pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>, code: bool) -> String {
     let words = tokens(text);
+    let code_end = if code { comment_start(text) } else { 0 };
+    let quoted = quoted_tokens(&words, code_end);
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     let mut i = 0;
@@ -79,6 +90,7 @@ pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>) -> String
         let hit = (1..=3).rev().find_map(|count| {
             let window = words.get(i..i + count)?;
             if window.iter().any(|word| attached_to_joiner(text, word))
+                || quoted[i..i + count].contains(&true)
                 || !window
                     .windows(2)
                     .all(|pair| horizontal_gap(&text[pair[0].end..pair[1].start]))
@@ -90,7 +102,10 @@ pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>) -> String
                 .map(|w| w.text.to_lowercase())
                 .collect::<Vec<_>>()
                 .join(" ");
-            terms.get(&key).map(|replacement| (count, *replacement))
+            let replacement = *terms.get(&key)?;
+            let keep = (window[0].start < code_end && !is_code_spelling(&key, replacement))
+                || (key == replacement && opens_sentence(text, &window[0]));
+            (!keep).then_some((count, replacement))
         });
         if let Some((count, replacement)) = hit {
             out.push_str(&text[cursor..words[i].start]);
@@ -105,6 +120,45 @@ pub(super) fn correct_terms(text: &str, terms: &HashMap<String, &str>) -> String
     out
 }
 
+/// Which tokens before `end` sit inside a string literal.
+fn quoted_tokens(words: &[Token<'_>], end: usize) -> Vec<bool> {
+    let mut open: Option<&str> = None;
+    words
+        .iter()
+        .map(|word| match open {
+            _ if word.start >= end => false,
+            Some(quote) if word.text == quote => {
+                open = None;
+                false
+            }
+            Some(_) => true,
+            None => {
+                if matches!(word.text, "'" | "\"" | "`") {
+                    open = Some(word.text);
+                }
+                false
+            }
+        })
+        .collect()
+}
+
+/// A correction that is code itself: a lowercase spelling (`null`, `async`) or
+/// spoken words joined into one identifier (`use state` to `useState`).
+fn is_code_spelling(key: &str, replacement: &str) -> bool {
+    !replacement.chars().any(char::is_uppercase)
+        || (key.contains(' ')
+            && replacement.starts_with(char::is_lowercase)
+            && !replacement.contains(' '))
+}
+
+/// A capitalised word opening a sentence: "Await the result" keeps its capital
+/// even though `await` is spelled lowercase.
+fn opens_sentence(text: &str, word: &Token<'_>) -> bool {
+    let before = text[..word.start].trim_end();
+    (before.is_empty() || before.ends_with(['.', '!', '?']))
+        && word.text.starts_with(char::is_uppercase)
+}
+
 fn case_style(word: &str) -> Option<CaseStyle> {
     match word.to_ascii_lowercase().as_str() {
         "camel" => Some(CaseStyle::Camel),
@@ -116,11 +170,18 @@ fn case_style(word: &str) -> Option<CaseStyle> {
     }
 }
 
+/// Stop words that open names: `isValid`, `onClick`, `toString`, `forEach`.
+const NAME_OPENERS: &[&str] = &["is", "on", "to", "for", "with", "from"];
+
+/// The words a casing keyword formats. In a code phrase the name may open with
+/// one of [`NAME_OPENERS`] ("camel is valid equals true"); in a sentence that
+/// would turn "the upper or southern side" into a constant.
 fn case_words(
     text: &str,
     words: &[Token<'_>],
     keyword: usize,
     stop_words: &[&str],
+    code: bool,
 ) -> std::ops::Range<usize> {
     let mut start = keyword + 1;
     if words.get(start).is_some_and(|word| {
@@ -129,27 +190,45 @@ fn case_words(
     }) {
         start += 1;
     }
+    let joins = |at: usize| {
+        words.get(at).is_some_and(|word| {
+            word.text.chars().all(char::is_alphanumeric)
+                && horizontal_gap(&text[words[at - 1].end..word.start])
+                && case_style(word.text).is_none()
+        })
+    };
+    let lower = |at: usize| words[at].text.to_ascii_lowercase();
+    let stop = |at: usize| stop_words.contains(&lower(at).as_str());
     let mut end = start;
-    while let Some(word) = words.get(end) {
-        if !word.text.chars().all(char::is_alphanumeric)
-            || !horizontal_gap(&text[words[end - 1].end..word.start])
-            || case_style(word.text).is_some()
-            || stop_words.contains(&word.text.to_ascii_lowercase().as_str())
-        {
-            break;
-        }
+    if code
+        && joins(end)
+        && NAME_OPENERS.contains(&lower(end).as_str())
+        && joins(end + 1)
+        && !stop(end + 1)
+    {
+        end += 1;
+    }
+    while joins(end) && !stop(end) {
         end += 1;
     }
     start..end
+}
+
+/// The casing a keyword at `token` asks for. After a member-access dot it
+/// names the member ("items dot camel for each" is `items.forEach`); joined
+/// any other way it is part of a name ("foo underscore snake" is `foo_snake`).
+fn casing_keyword(text: &str, token: &Token<'_>) -> Option<CaseStyle> {
+    let member = text[..token.start].ends_with('.');
+    let attached = joined_after(text, token) || (joined_before(text, token) && !member);
+    case_style(token.text).filter(|_| !attached)
 }
 
 /// Whether a casing keyword in `text` would format at least one word.
 pub(super) fn has_casing_run(text: &str, stop_words: &[&str]) -> bool {
     let words = tokens(text);
     (0..words.len()).any(|i| {
-        case_style(words[i].text).is_some()
-            && !attached_to_joiner(text, &words[i])
-            && !case_words(text, &words, i, stop_words).is_empty()
+        casing_keyword(text, &words[i]).is_some()
+            && !case_words(text, &words, i, stop_words, false).is_empty()
     })
 }
 
@@ -224,28 +303,52 @@ fn is_letter(word: &str) -> bool {
     word.len() == 1 && word.as_bytes()[0].is_ascii_alphabetic()
 }
 
-/// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or `//`.
+/// Where a spoken comment begins: a `#` that is not part of a word (`C#`), or
+/// `//`, outside a string (`'#app'`, `'http://...'`).
 fn comment_start(text: &str) -> usize {
-    let hash = text
-        .match_indices('#')
-        .map(|(at, _)| at)
-        .find(|&at| !text[..at].ends_with(char::is_alphanumeric));
-    hash.into_iter()
-        .chain(text.find("//"))
-        .min()
-        .unwrap_or(text.len())
+    let mut quote = None;
+    let mut previous = None;
+    for (at, ch) in text.char_indices() {
+        match quote {
+            Some(open) if ch == open => quote = None,
+            Some(_) => {}
+            None if matches!(ch, '\'' | '"' | '`') => quote = Some(ch),
+            None if ch == '#' && !previous.is_some_and(char::is_alphanumeric) => return at,
+            None if ch == '/' && text[at + 1..].starts_with('/') => return at,
+            None => {}
+        }
+        previous = Some(ch);
+    }
+    text.len()
 }
 
-pub(super) fn apply_casing(text: &str, stop_words: &[&str]) -> String {
+/// "def underscore underscore init" writes `def__init__`; a keyword never runs
+/// into a dunder name.
+pub(super) fn detach_dunder(text: &str, is_keyword: impl Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(text.len() + 1);
+    let mut cursor = 0;
+    for word in tokens(text) {
+        if is_keyword(word.text)
+            && text[word.end..].starts_with("__")
+            && !joined_before(text, &word)
+        {
+            out.push_str(&text[cursor..word.end]);
+            out.push(' ');
+            cursor = word.end;
+        }
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+pub(super) fn apply_casing(text: &str, stop_words: &[&str], code: bool) -> String {
     let words = tokens(text);
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     let mut i = 0;
     while i < words.len() {
-        if let Some(style) = case_style(words[i].text)
-            && !attached_to_joiner(text, &words[i])
-        {
-            let run = case_words(text, &words, i, stop_words);
+        if let Some(style) = casing_keyword(text, &words[i]) {
+            let run = case_words(text, &words, i, stop_words, code);
             if !run.is_empty() {
                 let end = words[run.end - 1].end;
                 out.push_str(&text[cursor..words[i].start]);

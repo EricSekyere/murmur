@@ -170,6 +170,12 @@ impl CodeLanguage {
         }
     }
 
+    /// Dunder names are Python's, so `def __init__` is spaced from its keyword
+    /// whatever language the editor shows.
+    pub(super) fn is_python_keyword(word: &str) -> bool {
+        Self::Python.is_keyword(word)
+    }
+
     /// Whether `text` reads as a line of code: it opens with one of this
     /// language's keywords and has none of the words only English uses. The
     /// window title cannot tell the code pane from an editor's chat panel, so
