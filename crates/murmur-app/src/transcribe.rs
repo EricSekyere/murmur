@@ -4,12 +4,15 @@
 use std::collections::HashSet;
 
 use murmur_core::config::TranscriptionProfile;
+use murmur_core::stt::code_language::CodeLanguage;
 use murmur_core::stt::engine::{Segment, TranscriptionResult};
 use murmur_core::stt::postprocess::PostProcessor;
 use tauri::Manager;
 
 use crate::state::{AppState, emit_transcription_diagnostic, emit_transcription_error};
 
+#[cfg(test)]
+mod developer_tests;
 mod preparation;
 use preparation::PreparedAudio;
 pub(crate) use preparation::prepare_audio;
@@ -229,8 +232,14 @@ fn transcribe_with(
         profile,
         prepared.duration_secs,
         non_english,
-        developer_mode,
-        clean_speech,
+        Formatting::for_settings(developer_mode, clean_speech),
+        |phrase| {
+            state
+                .snippets
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .matches(phrase)
+        },
     ) {
         Ok(text) => text,
         Err(reason) => return reject(app, &state, reason, &prepared, Some(&result.text), context),
@@ -470,13 +479,51 @@ pub(crate) fn preview_text(
     (!text.is_empty() && !is_hallucination_text(text, profile, non_english)).then_some(text)
 }
 
+/// How a recognized phrase is formatted before delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Formatting {
+    /// Developer mode, knowing the language of the file being edited if any.
+    Developer(Option<CodeLanguage>),
+    /// Clean-speech prose cleanup.
+    Prose,
+    /// The transcript as recognized.
+    Raw,
+}
+
+impl Formatting {
+    fn for_settings(developer_mode: bool, clean_speech: bool) -> Self {
+        if developer_mode {
+            Self::Developer(editor_language())
+        } else if clean_speech {
+            Self::Prose
+        } else {
+            Self::Raw
+        }
+    }
+}
+
+/// The language of the file open in the foreground editor, from its window
+/// title. The title names the user's file, so only the language is logged.
+#[cfg(windows)]
+fn editor_language() -> Option<CodeLanguage> {
+    let window = murmur_core::output::keyboard::foreground_window_info_public()?;
+    let language = CodeLanguage::from_window(window.process_name.as_deref()?, &window.title);
+    tracing::debug!(?language, "editor language");
+    language
+}
+
+#[cfg(not(windows))]
+fn editor_language() -> Option<CodeLanguage> {
+    None
+}
+
 fn finish_text(
     result: &TranscriptionResult,
     profile: TranscriptionProfile,
     duration_secs: f32,
     non_english: bool,
-    developer_mode: bool,
-    clean_speech: bool,
+    formatting: Formatting,
+    would_expand: impl Fn(&str) -> bool,
 ) -> Result<String, &'static str> {
     let limits = ProfileLimits::for_profile(profile);
     if let Some(reason) = quality_reject_reason(result, &limits, duration_secs, non_english) {
@@ -487,11 +534,12 @@ fn finish_text(
     if let Some(reason) = hallucination_reason(&result.text, profile, non_english) {
         return Err(reason);
     }
-    let text = postprocess_text(result, developer_mode, clean_speech);
+    let text = postprocess_text(result, formatting, would_expand);
     if text.is_empty() {
         return Err("empty_after_postprocess");
     }
-    if !developer_mode && let Some(reason) = hallucination_reason(&text, profile, non_english) {
+    let developer = matches!(formatting, Formatting::Developer(_));
+    if !developer && let Some(reason) = hallucination_reason(&text, profile, non_english) {
         return Err(reason);
     }
     Ok(text)
@@ -499,8 +547,8 @@ fn finish_text(
 
 fn postprocess_text(
     result: &TranscriptionResult,
-    developer_mode: bool,
-    clean_speech: bool,
+    formatting: Formatting,
+    would_expand: impl Fn(&str) -> bool,
 ) -> String {
     let raw = &result.text;
     // Contain any post-processing panic (e.g. a Unicode-slicing bug on a model's
@@ -508,14 +556,14 @@ fn postprocess_text(
     // transcript instead of taking down the recording. The user's words land
     // either way.
     let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if developer_mode {
-            // Developer mode runs the full pipeline (symbols, tech terms, casing).
-            PostProcessor::process(raw)
-        } else if clean_speech {
+        if murmur_core::voice_commands::is_routing_phrase_with(raw, &would_expand) {
+            return raw.clone();
+        }
+        match formatting {
+            Formatting::Developer(language) => PostProcessor::process_in(raw, language),
             // Ordinary dictation gets prose-safe cleanup only.
-            PostProcessor::process_prose(raw)
-        } else {
-            raw.clone()
+            Formatting::Prose => PostProcessor::process_prose(raw),
+            Formatting::Raw => raw.clone(),
         }
     }));
     processed.unwrap_or_else(|_| {
@@ -919,8 +967,8 @@ mod tests {
                 TranscriptionProfile::Relaxed,
                 2.0,
                 false,
-                true,
-                false,
+                Formatting::Developer(None),
+                |_| false,
             )
             .expect("explicit spoken symbols are code");
             assert_eq!(text, PostProcessor::process(words));
@@ -941,8 +989,8 @@ mod tests {
                 TranscriptionProfile::Relaxed,
                 2.0,
                 false,
-                true,
-                false
+                Formatting::Developer(None),
+                |_| false,
             )
             .is_err()
         );
@@ -981,8 +1029,8 @@ mod tests {
                 TranscriptionProfile::Relaxed,
                 2.0,
                 false,
-                false,
-                true
+                Formatting::Prose,
+                |_| false,
             ),
             Err("hallucination_exact")
         );

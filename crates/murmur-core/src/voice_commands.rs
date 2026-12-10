@@ -70,6 +70,13 @@ pub fn parse(phrase: &str) -> VoiceCommand {
     builtin_command(&normalize(phrase)).unwrap_or(VoiceCommand::Text)
 }
 
+/// Whether cleanup must preserve the raw phrase for command or snippet routing.
+pub fn is_routing_phrase_with(phrase: &str, would_expand: impl Fn(&str) -> bool) -> bool {
+    parse(phrase) != VoiceCommand::Text
+        || literal_escape_with(phrase, &would_expand).is_some()
+        || would_expand(phrase)
+}
+
 /// Spoken literal escape: "literally <command>" returns the remainder to type
 /// verbatim, but only when it would otherwise act (a command or snippet), so
 /// prose that merely begins with "literally" is untouched.
@@ -86,12 +93,19 @@ pub fn literal_escape_with(phrase: &str, would_expand: impl Fn(&str) -> bool) ->
     would_act.then(|| rest.to_string())
 }
 
-/// Strip a leading "literally "/"literal " escape (case-insensitive), if present.
+/// Accept the comma that punctuating speech models insert after the prefix.
 fn strip_literal_prefix(s: &str) -> Option<&str> {
-    ["literally ", "literal "].iter().find_map(|prefix| {
-        s.get(..prefix.len())
-            .filter(|head| head.eq_ignore_ascii_case(prefix))
-            .map(|_| &s[prefix.len()..])
+    ["literally", "literal"].iter().find_map(|prefix| {
+        let head = s.get(..prefix.len())?;
+        if !head.eq_ignore_ascii_case(prefix) {
+            return None;
+        }
+        let rest = &s[prefix.len()..];
+        if let Some(rest) = rest.strip_prefix(',') {
+            return Some(rest.trim_start());
+        }
+        rest.starts_with(char::is_whitespace)
+            .then_some(rest.trim_start())
     })
 }
 

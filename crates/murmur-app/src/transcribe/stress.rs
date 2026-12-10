@@ -225,7 +225,14 @@ fn recognize(
     Ok(Recognition {
         raw,
         corrected: result.text.clone(),
-        delivered: finish_text(&result, profile, prepared.duration_secs, false, false, true),
+        delivered: finish_text(
+            &result,
+            profile,
+            prepared.duration_secs,
+            false,
+            Formatting::Prose,
+            |_| false,
+        ),
         inference_ms: result.processing_time_ms,
     })
 }

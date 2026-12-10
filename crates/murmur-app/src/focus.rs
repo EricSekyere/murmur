@@ -207,8 +207,28 @@ fn window_process_id(hwnd: usize) -> Option<u32> {
 }
 
 #[cfg(windows)]
+fn root_owner(hwnd: usize) -> usize {
+    const GA_ROOTOWNER: u32 = 3;
+    unsafe extern "system" {
+        fn GetAncestor(hwnd: usize, flags: u32) -> usize;
+    }
+    unsafe { GetAncestor(hwnd, GA_ROOTOWNER) }
+}
+
+/// WebView2 renders Murmur's UI in an msedgewebview2.exe window that Murmur's
+/// own window owns, so the owner decides as well as the window's process.
+#[cfg(any(windows, test))]
+fn belongs_to(own: u32, window: Option<u32>, root_owner: Option<u32>) -> bool {
+    window == Some(own) || root_owner == Some(own)
+}
+
+#[cfg(windows)]
 pub(crate) fn is_own_window(hwnd: usize) -> bool {
-    window_process_id(hwnd) == Some(std::process::id())
+    belongs_to(
+        std::process::id(),
+        window_process_id(hwnd),
+        window_process_id(root_owner(hwnd)),
+    )
 }
 
 /// Remember the window text should be delivered to for this session.
@@ -265,6 +285,25 @@ pub(crate) fn spawn_foreground_tracker(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MURMUR: u32 = 100;
+    const WEBVIEW2: u32 = 200;
+    const EDITOR: u32 = 300;
+
+    #[test]
+    fn murmurs_webview_window_counts_as_its_own() {
+        assert!(belongs_to(MURMUR, Some(MURMUR), Some(MURMUR)));
+        // Focus inside the dashboard lands on a WebView2-process window that
+        // Murmur's own window owns.
+        assert!(belongs_to(MURMUR, Some(WEBVIEW2), Some(MURMUR)));
+    }
+
+    #[test]
+    fn other_apps_windows_are_external() {
+        assert!(!belongs_to(MURMUR, Some(EDITOR), Some(EDITOR)));
+        assert!(!belongs_to(MURMUR, Some(WEBVIEW2), Some(EDITOR)));
+        assert!(!belongs_to(MURMUR, None, None));
+    }
 
     #[test]
     fn missing_target_keeps_text_in_app_without_external_side_effects() {

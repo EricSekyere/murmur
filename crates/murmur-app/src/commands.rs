@@ -126,8 +126,7 @@ pub(crate) fn get_status(app: tauri::AppHandle, state: State<'_, AppState>) -> s
             .unwrap_or_else(|e| e.into_inner())
             .len(),
         "app_version": env!("CARGO_PKG_VERSION"),
-        // Local builds are optimised, so the identifier decides, not the profile.
-        "debug_build": cfg!(debug_assertions) || crate::about::is_dev_build(&app),
+        "debug_build": crate::about::is_local_build(&app),
         "whats_new_seen": settings.whats_new_seen_version,
         "command_mode": state
             .command_mode

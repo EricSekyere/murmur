@@ -1,5 +1,7 @@
 // File transcription uses this pure-Rust helper with every backend.
 pub mod chunk;
+mod code_dictation;
+pub mod code_language;
 pub mod engine;
 pub mod models;
 pub mod postprocess;
@@ -10,3 +12,5 @@ pub mod postprocess;
     feature = "wake"
 ))]
 pub mod runtime;
+mod spoken_numbers;
+mod symbol_spacing;
