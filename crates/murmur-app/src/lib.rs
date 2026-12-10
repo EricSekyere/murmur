@@ -220,6 +220,7 @@ pub fn run() -> anyhow::Result<()> {
             index_pending: std::sync::atomic::AtomicBool::new(false),
             command_mode: std::sync::atomic::AtomicBool::new(false),
             code_mode: std::sync::atomic::AtomicBool::new(false),
+            named_language: Mutex::new(None),
             command: tokio::sync::Mutex::new(command_state),
             #[cfg(feature = "full")]
             help: Arc::new(Mutex::new(None)),

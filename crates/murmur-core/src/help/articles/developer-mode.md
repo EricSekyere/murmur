@@ -206,9 +206,46 @@ In code mode:
 - "literally" keeps the next word as spoken: "x equals literally dot" types
   `x = dot`.
 
-When Murmur cannot tell the file's language, outside a supported editor or
-on macOS and Linux, words stay apart as spoken, because a terminal command is
-words too.
+### Say what you want
+
+You don't have to speak syntax. In code mode, a phrase that describes one
+statement becomes that statement, written the way the file's language
+writes it:
+
+| You say | Python | JavaScript |
+|---|---|---|
+| "loop over the users" | `for user in users:` | `for (const user of users) {` |
+| "for each item in cart" | `for item in cart:` | `for (const item of cart) {` |
+| "repeat three times" | `for _ in range(3):` | `for (let i = 0; i < 3; i++) {` |
+| "for i from one to ten" | `for i in range(1, 10):` | `for (let i = 1; i < 10; i++) {` |
+| "set max size to ten" | `max_size = 10` | `maxSize = 10` |
+| "increment count" | `count += 1` | `count++` |
+| "add ten to score" | `score += 10` | `score += 10` |
+| "call show results with sum and count" | `show_results(sum, count)` | `showResults(sum, count)` |
+| "print total", "log total to the console" | `print(total)` | `console.log(total)` |
+| "define a function called get user taking id" | `def get_user(id):` | `function getUser(id) {` |
+| "create a class called user account" | `class UserAccount:` | `class UserAccount {` |
+| "if done then return" | `if done: return` | `if (done) return` |
+
+Go, Rust and Java get their own forms too, such as `for _, user := range
+users {`, `println!("{}", total)` and `System.out.println(total)`. A loop
+"from one to ten" stops before ten, as Python's `range` does. Say one
+statement per phrase, and say the types of a Go, Rust or Java function's
+parameters yourself. Syntax still works as before: "print open paren x close
+paren" types `print(x)`.
+
+### Name the language
+
+Start a phrase with "in" and a language to write it in that language: "in
+Python, loop over users" types `for user in users:` whatever window you are
+in. Murmur remembers the language for that window, so an untitled file or a
+browser editor needs it only once; switching to another window or a named
+file ends it. Python, JavaScript, TypeScript, Rust, Go and Java can be named.
+
+When Murmur cannot tell the file's language and you have not named one,
+outside a supported editor or on macOS and Linux, words stay apart as spoken,
+because a terminal command is words too. On macOS and Linux a named language
+covers only its own phrase.
 
 ## Filler removal
 
