@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use super::code_language::CodeLanguage;
 use super::symbol_spacing::{CODE_WORDS, SymbolWriter};
-use super::{code_dictation, code_layout, code_mode, language_rules, spoken_numbers};
+use super::{code_dictation, code_intent, code_layout, code_mode, language_rules, spoken_numbers};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -46,20 +46,35 @@ impl PostProcessor {
     /// ("max size" is `max_size` in Python), and "literally" keeps the next word
     /// as spoken. With no known language the words stay apart, since a terminal
     /// command is words too.
+    /// A phrase that names its language ("in Python, ...") is written in that
+    /// one, and a phrase said as intent ("loop over users") becomes the
+    /// statement it describes.
     pub fn process_code(text: &str, language: Option<CodeLanguage>) -> String {
         if voice_commands::is_routing_phrase_with(text, |_| false) {
             return text.to_string();
         }
+        let (language, text) = match CodeLanguage::spoken(text) {
+            // "In Python." only names the language, which the app keeps for
+            // the window.
+            Some((_, "")) => return String::new(),
+            Some((named, rest)) => (Some(named), rest),
+            None => (language, text),
+        };
         // Held before filler removal, which would drop the "literally".
         let (text, held) = code_mode::hold_literals(text);
-        let text = code_phrase(&code_dictation::map_layout(&text, remove_fillers), language);
-        let text = match language {
-            Some(language) => code_dictation::map_layout(&text, |line| {
-                code_mode::name_words(&language_rules::decorate(line, language), language)
-            }),
-            None => text,
+        let text = code_dictation::map_layout(&text, remove_fillers);
+        let Some(language) = language else {
+            return held.restore(&code_phrase(&text, None));
         };
-        held.restore(&shape_code(&text, language))
+        let expression = |slot: &str| code_expression(slot, language);
+        if let Some(code) = code_intent::scaffold(&text, language, &expression) {
+            return held.restore(&code);
+        }
+        let text = code_phrase(&text, Some(language));
+        let text = code_dictation::map_layout(&text, |line| {
+            code_mode::name_words(&language_rules::decorate(line, language), language)
+        });
+        held.restore(&shape_code(&text, Some(language)))
     }
 
     /// Prose cleanup for ordinary (non-developer) dictation: strip clear
@@ -101,6 +116,13 @@ fn code_phrase(text: &str, language: Option<CodeLanguage>) -> String {
 }
 
 /// The line as its language lays it out, once names are settled.
+/// One slot of a phrase said as intent, written as code mode writes code:
+/// names joined in the file's style, numbers as digits.
+fn code_expression(text: &str, language: CodeLanguage) -> String {
+    let text = code_phrase(text, Some(language));
+    code_dictation::map_layout(&text, |line| code_mode::name_words(line, language))
+}
+
 fn shape_code(text: &str, language: Option<CodeLanguage>) -> String {
     match language {
         Some(language) => {

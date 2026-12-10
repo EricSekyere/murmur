@@ -235,7 +235,7 @@ fn transcribe_with(
     )?;
 
     let formatting = if code_mode {
-        Formatting::Code(editor_language())
+        Formatting::Code(crate::code_mode::phrase_language(&state, &result.text))
     } else {
         Formatting::for_settings(developer_mode, clean_speech)
     };
@@ -508,7 +508,7 @@ enum Formatting {
 impl Formatting {
     fn for_settings(developer_mode: bool, clean_speech: bool) -> Self {
         if developer_mode {
-            Self::Developer(editor_language())
+            Self::Developer(crate::code_mode::editor_language())
         } else if clean_speech {
             Self::Prose
         } else {
@@ -530,21 +530,6 @@ impl Formatting {
             tracing::warn!(%error, "could not announce the code language");
         }
     }
-}
-
-/// The language of the file open in the foreground editor, from its window
-/// title. The title names the user's file, so only the language is logged.
-#[cfg(windows)]
-fn editor_language() -> Option<CodeLanguage> {
-    let window = murmur_core::output::keyboard::foreground_window_info_public()?;
-    let language = CodeLanguage::from_window(window.process_name.as_deref()?, &window.title);
-    tracing::debug!(?language, "editor language");
-    language
-}
-
-#[cfg(not(windows))]
-fn editor_language() -> Option<CodeLanguage> {
-    None
 }
 
 fn finish_text(
