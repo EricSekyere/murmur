@@ -1411,9 +1411,13 @@ mod tests {
             let _ = PostProcessor::process(input);
         }
         let elapsed = start.elapsed();
+        // A guard against a pathological slowdown, such as a regex built per
+        // call, not a benchmark: a debug build on a shared CI runner can run
+        // ten times slower than a dev machine (548 ms once on macOS, against
+        // about 60 ms locally).
         assert!(
-            elapsed.as_millis() < 500,
-            "100 iterations took {}ms (limit: 500ms)",
+            elapsed.as_millis() < 2000,
+            "100 iterations took {}ms (limit: 2000ms)",
             elapsed.as_millis()
         );
     }
