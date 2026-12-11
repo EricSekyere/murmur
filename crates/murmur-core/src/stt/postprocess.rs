@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use super::code_language::CodeLanguage;
-use super::{code_dictation, spoken_numbers, symbol_spacing::SymbolWriter};
+use super::symbol_spacing::{CODE_WORDS, SymbolWriter};
+use super::{code_dictation, code_intent, code_layout, code_mode, language_rules, spoken_numbers};
 use crate::voice_commands;
 
 /// Post-processes STT output for developer mode: removes fillers, expands
@@ -31,25 +32,49 @@ impl PostProcessor {
         let code = spoken_symbol
             || code_dictation::has_casing_run(&expanded, STOP_WORDS)
             || language.is_some_and(|language| language.opens_code_line(&text));
-        // Re-expanded from the raw words so a spoken "period" outlives the
-        // model's own closing mark, which is the one dropped. Letters are
-        // settled before casing so "upper x" still produces its capital.
-        let expanded = if code {
-            code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(
-                &text,
-            )))
-        } else {
-            expanded
-        };
-        let text = correct_tech_terms(&expanded);
-        let text = apply_casing_formatters(&text);
-        // After casing, so number words already inside an identifier stay words.
-        let text = if code {
-            spoken_numbers::to_digits(&text)
-        } else {
-            text
-        };
+        if code {
+            return shape_code(&code_phrase(&text, language), language);
+        }
+        let text = expand_symbols_with(&text, Phrase::Prose).0;
+        let text = correct_tech_terms(&text, false);
+        let text = apply_casing_formatters(&text, false);
         code_dictation::map_layout(&text, cleanup_whitespace)
+    }
+
+    /// Code mode: every phrase is code. On top of [`PostProcessor::process_in`]'s
+    /// code handling, plain words become one name in the style of `language`
+    /// ("max size" is `max_size` in Python), and "literally" keeps the next word
+    /// as spoken. With no known language the words stay apart, since a terminal
+    /// command is words too.
+    /// A phrase that names its language ("in Python, ...") is written in that
+    /// one, and a phrase said as intent ("loop over users") becomes the
+    /// statement it describes.
+    pub fn process_code(text: &str, language: Option<CodeLanguage>) -> String {
+        if voice_commands::is_routing_phrase_with(text, |_| false) {
+            return text.to_string();
+        }
+        let (language, text) = match CodeLanguage::spoken(text) {
+            // "In Python." only names the language, which the app keeps for
+            // the window.
+            Some((_, "")) => return String::new(),
+            Some((named, rest)) => (Some(named), rest),
+            None => (language, text),
+        };
+        // Held before filler removal, which would drop the "literally".
+        let (text, held) = code_mode::hold_literals(text);
+        let text = code_dictation::map_layout(&text, remove_fillers);
+        let Some(language) = language else {
+            return held.restore(&code_phrase(&text, None));
+        };
+        let expression = |slot: &str| code_expression(slot, language);
+        if let Some(code) = code_intent::scaffold(&text, language, &expression) {
+            return held.restore(&code);
+        }
+        let text = code_phrase(&text, Some(language));
+        let text = code_dictation::map_layout(&text, |line| {
+            code_mode::name_words(&language_rules::decorate(line, language), language)
+        });
+        held.restore(&shape_code(&text, Some(language)))
     }
 
     /// Prose cleanup for ordinary (non-developer) dictation: strip clear
@@ -61,6 +86,49 @@ impl PostProcessor {
         // cleanup_whitespace would otherwise collapse back into spaces.
         let text = cleanup_whitespace(&text);
         format_spoken_lists(&text)
+    }
+}
+
+/// A phrase known to be code, after filler removal, with the words its
+/// language spells its own way. Re-expanded from the raw words so a spoken
+/// "period" outlives the model's own closing mark, which is the one dropped.
+/// Letters are settled before casing so "upper x" still produces its capital.
+fn code_phrase(text: &str, language: Option<CodeLanguage>) -> String {
+    let text = match language {
+        Some(language) => language_rules::open_comment(text, language),
+        None => text.to_string(),
+    };
+    let text = text.as_str();
+    let letters =
+        code_dictation::spoken_letters(&expand_symbols(&code_dictation::drop_sentence_case(text)));
+    let text = code_dictation::detach_dunder(&letters, CodeLanguage::is_python_keyword);
+    let text = correct_tech_terms(&text, true);
+    let text = apply_casing_formatters(&text, true);
+    // After casing, so number words already inside an identifier stay words.
+    let text = spoken_numbers::to_digits(&text);
+    let text = code_dictation::map_layout(&text, cleanup_whitespace);
+    match language {
+        Some(language) => {
+            code_dictation::map_layout(&text, |line| language_rules::spell_words(line, language))
+        }
+        None => text,
+    }
+}
+
+/// The line as its language lays it out, once names are settled.
+/// One slot of a phrase said as intent, written as code mode writes code:
+/// names joined in the file's style, numbers as digits.
+fn code_expression(text: &str, language: CodeLanguage) -> String {
+    let text = code_phrase(text, Some(language));
+    code_dictation::map_layout(&text, |line| code_mode::name_words(line, language))
+}
+
+fn shape_code(text: &str, language: Option<CodeLanguage>) -> String {
+    match language {
+        Some(language) => {
+            code_dictation::map_layout(text, |line| code_layout::shape_line(line, language))
+        }
+        None => text.to_string(),
     }
 }
 
@@ -187,11 +255,10 @@ fn remove_fillers(text: &str) -> String {
     result = remove_like_filler(&result);
 
     result = remove_hesitations(&result, |token| {
-        // A single m can be a code identifier; prose keeps its existing policy.
-        !token
-            .trim_matches(|c: char| !c.is_alphanumeric())
-            .eq_ignore_ascii_case("m")
-            && is_hesitation(token)
+        // A single m, or Go's err, can be a code identifier; prose keeps its
+        // existing policy.
+        let word = token.trim_matches(|c: char| !c.is_alphanumeric());
+        !word.eq_ignore_ascii_case("m") && !word.eq_ignore_ascii_case("err") && is_hesitation(token)
     });
     collapse_stutters(&result)
 }
@@ -508,6 +575,14 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("close parenthesis", ")"),
         ("open bracket", "["),
         ("close bracket", "]"),
+        // Code-only words: see `CODE_WORDS`.
+        ("to the power of", "**"),
+        ("double star", "**"),
+        ("divided by", "/"),
+        ("empty list", "[]"),
+        ("empty array", "[]"),
+        ("empty dict", "{}"),
+        ("empty object", "{}"),
         ("open square bracket", "["),
         ("close square bracket", "]"),
         ("open brace", "{"),
@@ -533,6 +608,7 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("ampersand", "&"),
         ("asterisk", "*"),
         ("star", "*"),
+        ("times", "*"),
         ("pipe", "|"),
         ("tilde", "~"),
         ("backtick", "`"),
@@ -557,12 +633,26 @@ static SYMBOL_MAP: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     ]
 });
 
+/// Layout words that are ordinary words in a sentence unless they indent a
+/// line: "open a new tab" keeps its word, "new line tab return x" indents.
+const INDENTATION: &[&str] = &["tab", "space"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phrase {
+    Code,
+    Prose,
+}
+
 fn expand_symbols(text: &str) -> String {
-    expand_symbols_signal(text).0
+    expand_symbols_with(text, Phrase::Code).0
 }
 
 /// Expand spoken symbols, also reporting whether any code symbol was spoken.
 fn expand_symbols_signal(text: &str) -> (String, bool) {
+    expand_symbols_with(text, Phrase::Code)
+}
+
+fn expand_symbols_with(text: &str, phrase: Phrase) -> (String, bool) {
     // ASCII-lowercase keeps `lower` byte-aligned with `text` (see remove_phrase_ci);
     // spoken-symbol keys are ASCII, so a length-changing char no longer desyncs
     // the offset-indexed match and silently drops the expansion.
@@ -574,10 +664,17 @@ fn expand_symbols_signal(text: &str) -> (String, bool) {
         let mut matched = false;
 
         for &(spoken, symbol) in SYMBOL_MAP.iter() {
+            let code_word = CODE_WORDS.contains(&spoken);
+            let prose_word =
+                code_word || (INDENTATION.contains(&spoken) && !result.at_line_start());
+            if (phrase == Phrase::Prose && prose_word) || (code_word && result.in_string()) {
+                continue;
+            }
             let slen = spoken.len();
             if lower.get(i..i + slen) == Some(spoken)
                 && is_word_boundary(text, i)
                 && is_word_boundary_end(text, i + slen)
+                && (!spoken.starts_with("times") || result.between_operands(&text[i + slen..]))
             {
                 result.push_symbol(spoken, symbol);
                 i += slen;
@@ -830,19 +927,40 @@ static TECH_TERMS: LazyLock<HashMap<String, &str>> = LazyLock::new(|| {
     map
 });
 
-fn correct_tech_terms(text: &str) -> String {
-    code_dictation::correct_terms(text, &TECH_TERMS)
+fn correct_tech_terms(text: &str, code: bool) -> String {
+    code_dictation::correct_terms(text, &TECH_TERMS, code)
 }
 
 // ─── Casing Formatters ───────────────────────────────────────────────────────
 
+/// Words that end a casing run. `as`, `extends` and `implements` join two
+/// names, as in `except ValueError as e` and `class User extends Base`.
 const STOP_WORDS: &[&str] = &[
-    "and", "then", "or", "but", "the", "a", "an", "to", "in", "on", "for", "with", "from", "that",
-    "this", "is", "it", "of",
+    "and",
+    "then",
+    "or",
+    "but",
+    "the",
+    "a",
+    "an",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "from",
+    "that",
+    "this",
+    "is",
+    "it",
+    "of",
+    "as",
+    "extends",
+    "implements",
 ];
 
-fn apply_casing_formatters(text: &str) -> String {
-    code_dictation::apply_casing(text, STOP_WORDS)
+fn apply_casing_formatters(text: &str, code: bool) -> String {
+    code_dictation::apply_casing(text, STOP_WORDS, code)
 }
 
 /// `pub(crate)` so parameterized snippet transforms reuse the exact casing
@@ -1120,7 +1238,7 @@ mod tests {
     #[test]
     fn tech_terms_languages() {
         assert_eq!(
-            correct_tech_terms("I use typescript and python"),
+            correct_tech_terms("I use typescript and python", false),
             "I use TypeScript and Python"
         );
     }
@@ -1128,7 +1246,7 @@ mod tests {
     #[test]
     fn tech_terms_acronyms() {
         assert_eq!(
-            correct_tech_terms("the api returns json over http"),
+            correct_tech_terms("the api returns json over http", false),
             "the API returns JSON over HTTP"
         );
     }
@@ -1136,7 +1254,7 @@ mod tests {
     #[test]
     fn tech_terms_multi_word() {
         assert_eq!(
-            correct_tech_terms("use next js with vs code"),
+            correct_tech_terms("use next js with vs code", false),
             "use Next.js with VS Code"
         );
     }
@@ -1144,7 +1262,7 @@ mod tests {
     #[test]
     fn tech_terms_react_hooks() {
         assert_eq!(
-            correct_tech_terms("call use state and use effect"),
+            correct_tech_terms("call use state and use effect", false),
             "call useState and useEffect"
         );
     }
@@ -1152,7 +1270,7 @@ mod tests {
     #[test]
     fn tech_terms_with_punctuation() {
         assert_eq!(
-            correct_tech_terms("I like typescript."),
+            correct_tech_terms("I like typescript.", false),
             "I like TypeScript."
         );
     }
@@ -1196,7 +1314,7 @@ mod tests {
     #[test]
     fn casing_camel() {
         assert_eq!(
-            apply_casing_formatters("camel get user name"),
+            apply_casing_formatters("camel get user name", false),
             "getUserName"
         );
     }
@@ -1204,7 +1322,7 @@ mod tests {
     #[test]
     fn casing_snake() {
         assert_eq!(
-            apply_casing_formatters("snake get user name"),
+            apply_casing_formatters("snake get user name", false),
             "get_user_name"
         );
     }
@@ -1212,7 +1330,7 @@ mod tests {
     #[test]
     fn casing_pascal() {
         assert_eq!(
-            apply_casing_formatters("pascal user service"),
+            apply_casing_formatters("pascal user service", false),
             "UserService"
         );
     }
@@ -1220,20 +1338,23 @@ mod tests {
     #[test]
     fn casing_kebab() {
         assert_eq!(
-            apply_casing_formatters("kebab my component"),
+            apply_casing_formatters("kebab my component", false),
             "my-component"
         );
     }
 
     #[test]
     fn casing_upper() {
-        assert_eq!(apply_casing_formatters("upper max retries"), "MAX_RETRIES");
+        assert_eq!(
+            apply_casing_formatters("upper max retries", false),
+            "MAX_RETRIES"
+        );
     }
 
     #[test]
     fn casing_stops_at_stop_word() {
         assert_eq!(
-            apply_casing_formatters("camel get user and then do stuff"),
+            apply_casing_formatters("camel get user and then do stuff", false),
             "getUser and then do stuff"
         );
     }
@@ -1241,7 +1362,7 @@ mod tests {
     #[test]
     fn casing_consecutive() {
         assert_eq!(
-            apply_casing_formatters("camel get user snake set value"),
+            apply_casing_formatters("camel get user snake set value", false),
             "getUser set_value"
         );
     }
@@ -1290,9 +1411,13 @@ mod tests {
             let _ = PostProcessor::process(input);
         }
         let elapsed = start.elapsed();
+        // A guard against a pathological slowdown, such as a regex built per
+        // call, not a benchmark: a debug build on a shared CI runner can run
+        // ten times slower than a dev machine (548 ms once on macOS, against
+        // about 60 ms locally).
         assert!(
-            elapsed.as_millis() < 500,
-            "100 iterations took {}ms (limit: 500ms)",
+            elapsed.as_millis() < 2000,
+            "100 iterations took {}ms (limit: 2000ms)",
             elapsed.as_millis()
         );
     }

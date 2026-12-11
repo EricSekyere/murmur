@@ -159,7 +159,7 @@ fn the_editors_language_reaches_developer_formatting() {
     };
     assert_eq!(
         finish_in(Formatting::Developer(Some(CodeLanguage::Python))).as_deref(),
-        Ok("for i in x")
+        Ok("for i in x:")
     );
     assert_eq!(
         finish_in(Formatting::Developer(None)).as_deref(),

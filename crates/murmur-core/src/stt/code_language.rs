@@ -5,6 +5,7 @@
 //! until the language is known; in a Python file its leading `for` says code.
 
 use super::code_dictation::tokens;
+use crate::command::CaseStyle;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodeLanguage {
@@ -51,6 +52,27 @@ const EXTENSIONS: &[(&str, CodeLanguage)] = &[
     ("go", CodeLanguage::Go),
     ("java", CodeLanguage::Java),
 ];
+
+/// How a language is said, longest first so "java script" is not Java.
+const SPOKEN_NAMES: &[(&str, CodeLanguage)] = &[
+    ("java script", CodeLanguage::JavaScript),
+    ("javascript", CodeLanguage::JavaScript),
+    ("type script", CodeLanguage::TypeScript),
+    ("typescript", CodeLanguage::TypeScript),
+    ("python", CodeLanguage::Python),
+    ("golang", CodeLanguage::Go),
+    ("go", CodeLanguage::Go),
+    ("rust", CodeLanguage::Rust),
+    ("java", CodeLanguage::Java),
+];
+
+/// `text` after its opening `words`, matched whole and without case.
+fn after_words<'a>(text: &'a str, words: &str) -> Option<&'a str> {
+    let head = text.get(..words.len())?;
+    let rest = &text[words.len()..];
+    (head.eq_ignore_ascii_case(words) && !rest.starts_with(char::is_alphanumeric))
+        .then(|| rest.trim_start())
+}
 
 /// Words that open a line of code in each language. Operators such as `and`
 /// or `in` are left out: they never start a line but often start a sentence.
@@ -121,13 +143,76 @@ const JAVA: &[&str] = &[
     "while",
 ];
 
+/// Syntax that is not a line opener but is never part of a name, so code
+/// mode leaves it apart: `if user is not done`, `import useState from 'react'`.
+const PYTHON_SYNTAX: &[&str] = &[
+    "and", "as", "in", "is", "not", "or", "none", "true", "false",
+];
+const JAVASCRIPT_SYNTAX: &[&str] = &[
+    "as",
+    "extends",
+    "false",
+    "from",
+    "in",
+    "instanceof",
+    "null",
+    "of",
+    "super",
+    "this",
+    "true",
+    "undefined",
+    "void",
+];
+const TYPESCRIPT_SYNTAX: &[&str] = &[
+    "any", "boolean", "keyof", "never", "number", "string", "unknown",
+];
+const RUST_SYNTAX: &[&str] = &[
+    "as", "bool", "crate", "dyn", "extern", "false", "in", "move", "ref", "self", "str", "super",
+    "true",
+];
+const GO_SYNTAX: &[&str] = &[
+    "bool",
+    "chan",
+    "default",
+    "fallthrough",
+    "go",
+    "goto",
+    "int",
+    "interface",
+    "map",
+    "nil",
+    "range",
+    "select",
+    "string",
+    "true",
+    "false",
+];
+const JAVA_SYNTAX: &[&str] = &[
+    "abstract",
+    "byte",
+    "default",
+    "enum",
+    "extends",
+    "false",
+    "implements",
+    "instanceof",
+    "null",
+    "short",
+    "super",
+    "synchronized",
+    "this",
+    "throws",
+    "true",
+    "var",
+];
+
 /// Words common in English sentences that are never code syntax in these
 /// languages. `a`, `it`, `of` and `is` are missing on purpose: they are
 /// variable names, a JavaScript `for...of`, or Python's `is`.
 const ENGLISH: &[&str] = &[
     "the", "an", "to", "you", "your", "we", "our", "they", "their", "he", "she", "his", "her",
-    "him", "them", "my", "me", "was", "were", "been", "have", "has", "had", "would", "could",
-    "should", "please", "that", "which", "who", "there",
+    "him", "them", "my", "me", "was", "were", "been", "be", "have", "has", "had", "would", "could",
+    "should", "cannot", "please", "again", "that", "which", "who", "there",
 ];
 
 impl CodeLanguage {
@@ -150,6 +235,50 @@ impl CodeLanguage {
             .find_map(|ext| Self::from_extension(&ext))
     }
 
+    /// A phrase that opens by naming its language, "In Python, loop over
+    /// users", as that language and the rest of the phrase. The words say
+    /// what a terminal, an untitled file or a chat panel's window cannot.
+    /// "In Python." alone names the language with no code to follow, and its
+    /// rest is empty.
+    pub fn spoken(phrase: &str) -> Option<(Self, &str)> {
+        let rest = after_words(phrase.trim_start(), "in")?;
+        SPOKEN_NAMES.iter().find_map(|(name, language)| {
+            let rest = after_words(rest, name)?
+                .trim_start_matches([',', ':'])
+                .trim_start();
+            let code = if rest.contains(char::is_alphanumeric) {
+                rest
+            } else {
+                ""
+            };
+            Some((*language, code))
+        })
+    }
+
+    /// The language's name, for screen readers: "Python".
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Python => "Python",
+            Self::JavaScript => "JavaScript",
+            Self::TypeScript => "TypeScript",
+            Self::Rust => "Rust",
+            Self::Go => "Go",
+            Self::Java => "Java",
+        }
+    }
+
+    /// A short label for a badge: "PY".
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Python => "PY",
+            Self::JavaScript => "JS",
+            Self::TypeScript => "TS",
+            Self::Rust => "RS",
+            Self::Go => "GO",
+            Self::Java => "JAVA",
+        }
+    }
+
     fn from_extension(ext: &str) -> Option<Self> {
         EXTENSIONS
             .iter()
@@ -170,15 +299,79 @@ impl CodeLanguage {
         }
     }
 
+    /// A keyword or other syntax word, which code mode never joins into a name.
+    pub(super) fn is_reserved(self, word: &str) -> bool {
+        let syntax: &[&[&str]] = match self {
+            Self::Python => &[PYTHON_SYNTAX],
+            Self::JavaScript => &[JAVASCRIPT_SYNTAX],
+            Self::TypeScript => &[JAVASCRIPT_SYNTAX, TYPESCRIPT_SYNTAX],
+            Self::Rust => &[RUST_SYNTAX],
+            Self::Go => &[GO_SYNTAX],
+            Self::Java => &[JAVA_SYNTAX],
+        };
+        self.is_keyword(word) || syntax.iter().any(|words| words.contains(&word))
+    }
+
+    /// A keyword followed by a type name, which code mode writes in Pascal
+    /// case: `class User`, `new Map`, `except ValueError`. Java's `@` is one
+    /// too, since an annotation is a type: `@Override`.
+    pub(super) fn introduces_type(self, word: &str) -> bool {
+        let introducers: &[&str] = match self {
+            Self::Python => &["class", "except"],
+            Self::JavaScript => &["class", "extends", "new", "instanceof"],
+            Self::TypeScript => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "type",
+                "enum",
+            ],
+            Self::Java => &[
+                "class",
+                "extends",
+                "new",
+                "instanceof",
+                "interface",
+                "implements",
+                "enum",
+                "throws",
+                "@",
+            ],
+            Self::Rust => &["struct", "enum", "trait", "impl"],
+            Self::Go => &[],
+        };
+        introducers.contains(&word)
+    }
+
+    /// How code mode joins plain words into a name.
+    pub(super) fn name_style(self) -> CaseStyle {
+        match self {
+            Self::Python | Self::Rust => CaseStyle::Snake,
+            Self::JavaScript | Self::TypeScript | Self::Go | Self::Java => CaseStyle::Camel,
+        }
+    }
+
+    /// Dunder names are Python's, so `def __init__` is spaced from its keyword
+    /// whatever language the editor shows.
+    pub(super) fn is_python_keyword(word: &str) -> bool {
+        Self::Python.is_keyword(word)
+    }
+
     /// Whether `text` reads as a line of code: it opens with one of this
-    /// language's keywords and has none of the words only English uses. The
-    /// window title cannot tell the code pane from an editor's chat panel, so
-    /// "If the tests fail, fix them" must stay a sentence.
+    /// language's keywords, says more than that keyword, and has none of the
+    /// words only English uses. The window title cannot tell the code pane from
+    /// an editor's chat panel, so "If the tests fail, fix them" and a lone
+    /// "Continue." stay sentences; code mode is for when they are code.
     pub(super) fn opens_code_line(self, text: &str) -> bool {
-        let words = tokens(text);
-        words
-            .first()
-            .is_some_and(|first| self.is_keyword(first.text))
+        let words: Vec<_> = tokens(text)
+            .into_iter()
+            .filter(|word| word.text.starts_with(char::is_alphanumeric))
+            .collect();
+        words.len() > 1
+            && self.is_keyword(words[0].text)
             && !words
                 .iter()
                 .any(|word| ENGLISH.contains(&word.text.to_ascii_lowercase().as_str()))
@@ -266,5 +459,32 @@ mod tests {
                 "{sentence}"
             );
         }
+    }
+
+    #[test]
+    fn a_phrase_can_name_its_language() {
+        assert_eq!(
+            CodeLanguage::spoken("In Python, loop over users."),
+            Some((CodeLanguage::Python, "loop over users."))
+        );
+        assert_eq!(
+            CodeLanguage::spoken("in java script set x to ten"),
+            Some((CodeLanguage::JavaScript, "set x to ten"))
+        );
+        assert_eq!(
+            CodeLanguage::spoken("in Java: print x"),
+            Some((CodeLanguage::Java, "print x"))
+        );
+        assert_eq!(CodeLanguage::spoken("in pythonic style"), None);
+        assert_eq!(
+            CodeLanguage::spoken("in Python."),
+            Some((CodeLanguage::Python, ""))
+        );
+        // Not Java followed by "script".
+        assert_eq!(
+            CodeLanguage::spoken("In java script."),
+            Some((CodeLanguage::JavaScript, ""))
+        );
+        assert_eq!(CodeLanguage::spoken("index equals zero"), None);
     }
 }

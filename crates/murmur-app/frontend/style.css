@@ -373,6 +373,15 @@ header {
 
 .badge--command[hidden] { display: none; }
 
+/* Code mode: part of developer dictation, so it wears the DEV accent. */
+.badge--code {
+  background: var(--color-accent-dim);
+  color: var(--color-accent-light);
+  border-color: rgba(139, 92, 246, 0.25);
+}
+
+.badge--code[hidden] { display: none; }
+
 /* ─── Hero / Mic Controls ───────────────────────────────────────────────── */
 .hero {
   display: flex;

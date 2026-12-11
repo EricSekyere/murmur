@@ -283,6 +283,16 @@ fn fraction(text: &str, toks: &[Token<'_>], point: usize) -> (String, usize) {
     (format!(".{decimals}"), k)
 }
 
+/// Whether an "and" between `before` and `after` is inside one number, as in
+/// "one hundred and five", rather than joining two things.
+pub(super) fn and_joins_number(before: &str, after: &str) -> bool {
+    matches!(word(before), Some(Word::Scale(_)))
+        && matches!(
+            word(after),
+            Some(Word::Digit(_) | Word::Teen(_) | Word::Tens(_))
+        )
+}
+
 /// Replace every spoken number in `text` with its digits, leaving the rest
 /// of the text, including its spacing and layout, untouched.
 pub(super) fn to_digits(text: &str) -> String {
@@ -381,6 +391,14 @@ mod tests {
         }
         assert_eq!(to_digits("x = one"), "x = 1");
         assert_eq!(to_digits("the one hundred"), "the 100");
+    }
+
+    #[test]
+    fn an_and_after_a_scale_is_inside_the_number() {
+        assert!(and_joins_number("hundred", "five"));
+        assert!(and_joins_number("Thousand", "twenty"));
+        assert!(!and_joins_number("five", "six"));
+        assert!(!and_joins_number("hundred", "x"));
     }
 
     #[test]

@@ -10,6 +10,7 @@ Activation is configurable in Settings; the spoken commands are fixed.
 | Start or stop dictation | [[Ctrl+Shift+Space]] | [[Super+Shift+Space]] |
 | Double-tap to start or stop | [[Right Ctrl]] twice | [[Ctrl]] twice |
 | Toggle command mode | [[Ctrl+Shift+Period]] | [[Ctrl+Shift+Period]] |
+| Toggle code mode | [[Ctrl+Shift+Comma]] | [[Ctrl+Shift+Comma]] |
 
 Both the hotkey and the double-tap key are configurable in Settings. In
 toggle mode (the default), one press or double-tap starts and the next
@@ -70,6 +71,11 @@ instead of typing, for example "open the readme file".
 
 > **Warning:** Risky actions always wait for a physical click or keypress
 > to confirm, so a misheard phrase cannot act on its own.
+
+## Code mode
+
+Press [[Ctrl+Shift+Comma]] to toggle code mode, where every phrase is typed
+as code in the open file's language (see the developer mode help).
 
 ## App buttons
 

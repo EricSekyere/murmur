@@ -7,16 +7,13 @@
 //! keypress in the confirm dialog, executes it. There is deliberately no
 //! voice path to confirmation (design Section 5).
 
-use std::sync::atomic::Ordering;
-
 use anyhow::Context;
 use murmur_core::command::{Grammar, Match, PermissionStore, RouteOutcome, SlotValue, Tool};
 use murmur_core::indexer::{FileMatch, Resolution};
 use murmur_core::output::OutputMode;
 use murmur_mcp::ActionBackend;
 use serde_json::Value;
-use tauri::{Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+use tauri::{Manager, State};
 
 use crate::command_exec::{
     CMD_GO_TO_DIR, CMD_OPEN_FILE, ExecOutcome, Executor, PendingAction, ToolBackend,
@@ -595,55 +592,11 @@ pub(crate) async fn cancel_choice(state: State<'_, AppState>, nonce: u64) -> Res
     Ok(())
 }
 
-/// The parsed command-mode shortcut; `None` (with a warning) should the
-/// constant ever fail to parse.
-pub(crate) fn hotkey_shortcut() -> Option<Shortcut> {
-    match COMMAND_MODE_HOTKEY.parse() {
-        Ok(shortcut) => Some(shortcut),
-        Err(e) => {
-            tracing::warn!(
-                hotkey = COMMAND_MODE_HOTKEY,
-                error = ?e,
-                "command-mode hotkey failed to parse"
-            );
-            None
-        }
-    }
-}
-
-/// Register the command-mode hotkey. Failure is non-fatal: dictation is
-/// unaffected and command mode stays reachable once UI wiring lands.
-pub(crate) fn register_hotkey(app: &tauri::App) {
-    let Some(shortcut) = hotkey_shortcut() else {
-        return;
-    };
-    match app.global_shortcut().register(shortcut) {
-        Ok(()) => {
-            tracing::info!(
-                hotkey = COMMAND_MODE_HOTKEY,
-                "registered command-mode hotkey"
-            );
-        }
-        Err(e) => {
-            tracing::warn!(
-                hotkey = COMMAND_MODE_HOTKEY,
-                error = ?e,
-                "could not register command-mode hotkey"
-            );
-        }
-    }
-}
-
 /// Flip the command-mode flag and announce the new state to every window
 /// (design Section 5: visible mode state).
 pub(crate) fn toggle_mode(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    let active = !state.command_mode.fetch_xor(true, Ordering::AcqRel);
-    tracing::info!(active, "command mode toggled");
-    let _ = app.emit(
-        "command-mode-changed",
-        serde_json::json!({ "active": active }),
-    );
+    crate::mode_hotkey::toggle(app, &state.command_mode, "command-mode-changed");
 }
 
 #[cfg(test)]

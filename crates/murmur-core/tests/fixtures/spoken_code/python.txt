@@ -1,0 +1,175 @@
+# Spoken Python, checked with a .py file open.
+#
+#   spoken => expected
+#
+# {a|b} expands to one case per alternative. Every code case is also checked
+# the way Parakeet writes it: first letter and single letters capitalised,
+# full stop added ("For I in X.").
+#
+# Code cases run in developer mode and in code mode; prose runs in developer
+# mode only.
+#
+# gap:   both modes miss this today. The test lists gaps, and fails when one
+#        starts passing so the marker comes off and this file stays honest.
+# code:  only code mode is expected to get this: developer mode cannot tell it
+#        from a sentence ("Continue.") or has no way to join the words.
+# prose: a sentence that must come out unchanged, such as a chat message or an
+#        explanation dictated while a code file is open.
+
+## assignment
+x equals {ten|10} => x = 10
+total equals zero => total = 0
+count plus equals one => count += 1
+count minus equals one => count -= 1
+x equals {one twenty|one hundred twenty|one hundred and twenty|one two zero|120} => x = 120
+x equals negative five => x = -5
+pi equals three point one four => pi = 3.14
+snake max size equals {ten|10} => max_size = 10
+code: max size equals ten => max_size = 10
+x equals true => x = True
+done equals false => done = False
+x equals none => x = None
+name equals double quote john double quote => name = "john"
+x comma y equals y comma x => x, y = y, x
+
+## arithmetic
+y equals x plus one => y = x + 1
+y equals x minus one => y = x - 1
+y equals x {star|asterisk} two => y = x * 2
+y equals x times two => y = x * 2
+y equals x divided by two => y = x / 2
+gap: y equals x slash two => y = x / 2
+y equals x percent two => y = x % 2
+y equals x {mod|modulo} two => y = x % 2
+y equals x to the power of two => y = x ** 2
+y equals x double star two => y = x ** 2
+
+## comparisons
+if x {greater than|is greater than} {ten|10} colon => if x > 10:
+if x {less than|is less than} y colon => if x < y:
+if x {equals equals|double equals|is equal to} y colon => if x == y:
+if x {not equals|not equal to|is not equal to} y colon => if x != y:
+if x {greater than or equal to|is greater than or equal to} y colon => if x >= y:
+if x less than or equal to y colon => if x <= y:
+if x and y colon => if x and y:
+if x or y colon => if x or y:
+if not done colon => if not done:
+if x in items colon => if x in items:
+if x is none colon => if x is None:
+if x is not none colon => if x is not None:
+elif x less than zero colon => elif x < 0:
+else colon => else:
+if x greater than ten => if x > 10:
+
+## loops
+for i in x colon => for i in x:
+for item in items colon => for item in items:
+for i in x => for i in x:
+for i in range open paren {ten|10} close paren colon => for i in range(10):
+gap: for i in range {ten|10} colon => for i in range(10):
+gap: for i in range of ten colon => for i in range(10):
+for index comma value in enumerate open paren items close paren colon => for index, value in enumerate(items):
+for key comma value in d dot items open paren close paren colon => for key, value in d.items():
+while count less than ten colon => while count < 10:
+while true colon => while True:
+code: break => break
+code: continue => continue
+
+## functions
+def main open paren close paren colon => def main():
+def add open paren a comma b close paren colon => def add(a, b):
+def main colon => def main():
+gap: def add a comma b colon => def add(a, b):
+return x plus y => return x + y
+return {zero|0} => return 0
+return true => return True
+return none => return None
+print open paren x close paren => print(x)
+code: print x => print(x)
+print open paren double quote hello double quote close paren => print("hello")
+result equals compute open paren x close paren => result = compute(x)
+lambda x colon x plus one => lambda x: x + 1
+async def fetch open paren url close paren colon => async def fetch(url):
+await sleep open paren one close paren => await sleep(1)
+
+## classes and attributes
+class pascal user colon => class User:
+code: class user colon => class User:
+class pascal user open paren pascal base close paren colon => class User(Base):
+self dot name equals name => self.name = name
+def underscore underscore init underscore underscore open paren self close paren colon => def __init__(self):
+items dot append open paren x close paren => items.append(x)
+return self dot name => return self.name
+code: at property => @property
+
+## imports
+import os => import os
+import numpy as np => import numpy as np
+import pandas as pd => import pandas as pd
+from os import path => from os import path
+from collections import pascal counter => from collections import Counter
+from typing import pascal list => from typing import List
+
+## collections
+x equals open bracket one comma two comma three close bracket => x = [1, 2, 3]
+x equals open bracket close bracket => x = []
+x equals empty list => x = []
+d equals open brace close brace => d = {}
+d equals open brace double quote a double quote colon one close brace => d = {"a": 1}
+first equals items open bracket zero close bracket => first = items[0]
+last equals items open bracket negative one close bracket => last = items[-1]
+n equals len open paren items close paren => n = len(items)
+
+## exceptions and context managers
+try colon => try:
+except pascal value error colon => except ValueError:
+code: except value error colon => except ValueError:
+except pascal value error as e colon => except ValueError as e:
+raise pascal value error open paren close paren => raise ValueError()
+finally colon => finally:
+with open open paren path close paren as f colon => with open(path) as f:
+assert x greater than zero => assert x > 0
+code: pass => pass
+
+## comments and strings
+hash todo fix this => # todo fix this
+x equals one hash default value => x = 1  # default value
+code: comment fix this later => # fix this later
+print open paren double quote I am X double quote close paren => print("I am X")
+message equals f double quote hello double quote => message = f"hello"
+
+## said as intent rather than syntax
+code: set x to ten => x = 10
+code: increment count => count += 1
+code: call compute with x => compute(x)
+code: if x is greater than ten then print x => if x > 10: print(x)
+code: for each user in users => for user in users:
+code: loop over the users => for user in users:
+code: repeat {three|3} times => for _ in range(3):
+code: for i from one to ten => for i in range(1, 10):
+code: decrement retries by two => retries -= 2
+code: define a function called get user taking id and name => def get_user(id, name):
+code: create a class called user account => class UserAccount:
+code: in python set x to ten => x = 10
+
+## prose that must stay prose
+prose: If the tests fail, fix them.
+prose: This function returns the total.
+prose: Can you refactor this loop to use a list comprehension?
+prose: Explain what this function does.
+prose: Why does this loop never end?
+prose: For now we should leave it.
+prose: Return to the previous screen.
+prose: Return the total instead.
+prose: While you are there, update the docs.
+prose: Import the data before you run it.
+prose: Print the results when you are done.
+prose: Raise an error if the list is empty.
+prose: Pass the value in.
+prose: Class names should be in Pascal case.
+prose: Lambda functions are hard to read.
+prose: Continue.
+prose: Try again.
+prose: Yes, continue.
+prose: Break it down for me.
+prose: Assert that the list is sorted.

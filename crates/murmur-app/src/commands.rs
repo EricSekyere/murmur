@@ -132,6 +132,10 @@ pub(crate) fn get_status(app: tauri::AppHandle, state: State<'_, AppState>) -> s
             .command_mode
             .load(std::sync::atomic::Ordering::Acquire),
         "command_hotkey": crate::command_mode::COMMAND_MODE_HOTKEY,
+        "code_mode": state
+            .code_mode
+            .load(std::sync::atomic::Ordering::Acquire),
+        "code_hotkey": crate::code_mode::CODE_MODE_HOTKEY,
         // Meeting-mode capabilities, so the UI only shows usable affordances:
         // Summarize needs the llm feature; the speaker-labels download button
         // needs the diarization feature, and "ready" means the model is on disk.
@@ -919,6 +923,11 @@ fn apply_hotkey(
     let new_shortcut: tauri_plugin_global_shortcut::Shortcut = trimmed
         .parse()
         .map_err(|e| format!("Invalid hotkey '{}': {:?}", trimmed, e))?;
+    if let Some(mode) = crate::mode_hotkey::mode_for(&new_shortcut) {
+        return Err(format!(
+            "'{trimmed}' already toggles {mode}. Pick another hotkey."
+        ));
+    }
 
     let old_shortcut = settings
         .hotkey
@@ -933,6 +942,14 @@ fn apply_hotkey(
             let _ = app.global_shortcut().register(*old);
         }
         return Err(format!("Failed to register hotkey '{}': {:?}", trimmed, e));
+    }
+
+    // An old hotkey on a mode's keys held them for dictation; the mode gets
+    // them back.
+    if let Some(old) = old_shortcut.filter(|old| crate::mode_hotkey::mode_for(old).is_some())
+        && let Err(e) = app.global_shortcut().register(old)
+    {
+        tracing::warn!(error = ?e, "could not restore a mode hotkey");
     }
 
     settings.hotkey = trimmed;

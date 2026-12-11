@@ -113,6 +113,12 @@ pub(crate) struct AppState {
     /// True while voice-to-action command mode is active. Toggled by the
     /// command-mode hotkey, a separate activation channel from dictation.
     pub command_mode: AtomicBool,
+    /// True while code mode is on: every phrase is code, not developer mode's
+    /// guess. Toggled by its own hotkey, like command mode.
+    pub code_mode: AtomicBool,
+    /// The language a code-mode phrase last named ("in Python, ..."), for the
+    /// window it was named in.
+    pub named_language: Mutex<Option<crate::code_mode::NamedLanguage>>,
     /// Command-mode routing/execution context plus the single pending action
     /// awaiting physical confirmation. Async mutex because execution awaits
     /// the tool backend while holding it.

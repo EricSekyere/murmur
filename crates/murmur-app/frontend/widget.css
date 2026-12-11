@@ -88,6 +88,17 @@ body { display:flex; align-items:flex-start; justify-content:flex-start; padding
 .wave i { width:2.5px; height:5px; border-radius:2px; background:var(--signal-1); transform-origin:center; }
 .spacer { flex:1; align-self:stretch; }
 
+/* Code mode: a chip seated on the pill's top edge, inside the window's 7px
+   margin, visible in every state including recording. */
+.mode-chip {
+  position:absolute; top:-6px; right:12px; height:12px; padding:0 5px;
+  display:flex; align-items:center; border-radius:999px;
+  font-family:var(--mono); font-size:8px; font-weight:600; letter-spacing:.12em;
+  color:var(--signal-2); background:#2A2140;
+  border:1px solid color-mix(in oklch, var(--signal-1), transparent 45%);
+}
+.mode-chip[hidden] { display:none; }
+
 /* ═══ States (set as s-* on #widget by widget.js) ═══════════════════════════ */
 .s-idle .core { background:var(--signal); }
 .s-idle .ring.r1 { animation:breathe 3.4s var(--eo) infinite; }

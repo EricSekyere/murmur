@@ -51,8 +51,8 @@ fn developer_layout_survives_every_pass() {
         ("foo new line bar", "foo\nbar"),
         ("x equals 1 tab y", "x = 1\ty"),
         (
-            "typescript new line use state tab api",
-            "TypeScript\nuseState\tAPI",
+            "typescript new line tab use state new line api",
+            "TypeScript\n\tuseState\nAPI",
         ),
         ("foo new line tab bar new line", "foo\n\tbar\n"),
         ("tab foo", "\tfoo"),
@@ -219,10 +219,9 @@ fn developer_keeps_single_m_but_removes_elongated_hesitations() {
 
 #[test]
 fn developer_keeps_joined_identifier_components_literal() {
-    for text in ["foo.snake bar", "foo_snake bar", "src/rust/lib", "my_json"] {
+    for text in ["foo_snake bar", "foo-camel bar", "src/rust/lib", "my_json"] {
         assert_eq!(PostProcessor::process(text), text);
     }
-    assert_eq!(PostProcessor::process("foo dot snake bar"), "foo.snake bar");
     assert_eq!(
         PostProcessor::process("open paren snake max size close paren"),
         "(max_size)"
@@ -248,7 +247,8 @@ fn code_phrases_drop_the_models_sentence_formatting() {
         ("Camel get user name.", "getUserName"),
         ("Foo open paren close paren semicolon.", "foo();"),
         ("X equals y period.", "x = y."),
-        ("Typescript equals one.", "TypeScript = 1"),
+        // Code spells a name its own way; product names are for prose.
+        ("Typescript equals one.", "typescript = 1"),
         // The model capitalises every phrase, so that capital says nothing.
         ("Vec open angle T close angle.", "vec<T>"),
         ("If x greater than or equals one twenty.", "if x >= 120"),
@@ -315,9 +315,10 @@ fn number_words_inside_identifiers_stay_words() {
 fn in_a_known_language_a_keyword_starts_code() {
     let python = Some(CodeLanguage::Python);
     for (spoken, expected) in [
-        ("For I in X.", "for i in x"),
+        ("For I in X.", "for i in x:"),
         ("For I in range ten colon.", "for i in range 10:"),
         ("While count less than ten colon", "while count < 10:"),
+        ("While count less than ten", "while count < 10:"),
         ("Return zero.", "return 0"),
         ("Def main open paren close paren colon", "def main():"),
     ] {
@@ -380,7 +381,10 @@ fn comments_and_strings_keep_the_letters_as_spoken() {
             "print open paren double quote I am X double quote close paren",
             "print(\"I am X\")",
         ),
-        ("let s equals C sharp", "let s = C#"),
+        (
+            "x equals one hash ported from c sharp",
+            "x = 1 #ported from C#",
+        ),
         ("HashMap open angle K comma V close angle", "HashMap<K, V>"),
         (
             "pascal box open angle dyn pascal fn open paren T close paren thin arrow U close angle",
@@ -389,4 +393,146 @@ fn comments_and_strings_keep_the_letters_as_spoken() {
     ] {
         assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
     }
+}
+
+#[test]
+fn casing_after_a_member_dot_names_the_member() {
+    for (spoken, expected) in [
+        ("foo dot snake bar", "foo.bar"),
+        ("items dot camel for each", "items.forEach"),
+        (
+            "document dot camel query selector open paren x close paren",
+            "document.querySelector(x)",
+        ),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn in_code_a_name_may_open_with_a_stop_word() {
+    for (spoken, expected) in [
+        ("camel is valid equals true", "isValid = true"),
+        ("camel to string open paren close paren", "toString()"),
+        ("camel on click equals handler", "onClick = handler"),
+        ("x equals snake is ready and done", "x = is_ready and done"),
+        // In a sentence the casing words are ordinary English.
+        ("The camel is an animal.", "The camel is an animal."),
+        ("The snake is green.", "The snake is green."),
+        (
+            "Along the upper or southern side ran a terrace.",
+            "Along the upper or southern side ran a terrace.",
+        ),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn casing_stops_where_two_names_are_joined() {
+    for (spoken, expected) in [
+        (
+            "class pascal user extends pascal base open brace",
+            "class User extends Base {",
+        ),
+        (
+            "except pascal value error as e colon",
+            "except ValueError as e:",
+        ),
+        (
+            "class pascal user implements pascal runnable open brace",
+            "class User implements Runnable {",
+        ),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn code_keeps_its_own_spelling_of_tech_terms() {
+    for (spoken, expected) in [
+        ("x equals url", "x = url"),
+        ("fetch open paren url close paren", "fetch(url)"),
+        (
+            "import react from single quote react single quote",
+            "import react from 'react'",
+        ),
+        ("lambda x colon x plus one", "lambda x: x + 1"),
+        (
+            "x equals use state open paren zero close paren",
+            "x = useState(0)",
+        ),
+        ("x equals null", "x = null"),
+        ("x equals one hash call the api", "x = 1 #call the API"),
+        (
+            "url equals single quote http colon slash slash api dot dev single quote",
+            "url = 'http://api.dev'",
+        ),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+    assert_eq!(
+        PostProcessor::process("I use typescript with the github api."),
+        "I use TypeScript with the GitHub API."
+    );
+}
+
+#[test]
+fn prose_keeps_the_words_tab_space_and_a_capitalised_opener() {
+    for sentence in [
+        "Open a new tab.",
+        "New tab, please.",
+        "Add a space here.",
+        "Await the result before you use it.",
+        "Null values are rejected.",
+    ] {
+        assert_eq!(PostProcessor::process(sentence), sentence);
+    }
+    assert_eq!(PostProcessor::process("tab foo"), "\tfoo");
+    assert_eq!(
+        PostProcessor::process("foo new line tab tab bar"),
+        "foo\n\t\tbar"
+    );
+}
+
+#[test]
+fn a_keyword_never_runs_into_a_dunder_name() {
+    for (spoken, expected) in [
+        (
+            "def underscore underscore init underscore underscore open paren self close paren colon",
+            "def __init__(self):",
+        ),
+        (
+            "if underscore underscore name underscore underscore equals equals x",
+            "if __name__ == x",
+        ),
+        ("class underscore name equals x", "class_name = x"),
+        ("x underscore underscore y", "x__y"),
+    ] {
+        assert_eq!(PostProcessor::process(spoken), expected, "{spoken}");
+    }
+}
+
+#[test]
+fn a_casing_word_after_an_article_is_english() {
+    for sentence in [
+        "She went up to the upper floor again.",
+        "He rode on a camel because he was tired.",
+        "Use the snake case style here.",
+        "Her upper lip trembled.",
+        "A big rattler or a garter snake is all the same to them.",
+    ] {
+        assert_eq!(PostProcessor::process(sentence), sentence);
+    }
+    assert_eq!(PostProcessor::process("upper max retries"), "MAX_RETRIES");
+    assert_eq!(
+        PostProcessor::process("x equals camel get user"),
+        "x = getUser"
+    );
+}
+
+#[test]
+fn a_one_word_casing_run_does_not_make_a_sentence_code() {
+    let sentence = "Famous snake killers, a garter snake is all the same.";
+    assert_eq!(PostProcessor::process(sentence), sentence);
 }

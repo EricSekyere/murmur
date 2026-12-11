@@ -157,6 +157,19 @@ listen('command-mode-changed', (event) => {
   if (dormancySuppressed() && isWaitingNow()) leaveWaiting();
 });
 
+const codeChip = document.getElementById('code-chip');
+function setCodeChip(active) {
+  if (codeChip) codeChip.hidden = !active;
+}
+listen('code-mode-changed', (event) => setCodeChip(!!event.payload?.active));
+// The language the last phrase was written in: CODE · PY.
+listen('code-language', (event) => {
+  if (!codeChip) return;
+  const label = event.payload?.label;
+  codeChip.textContent = label ? `CODE · ${label}` : 'CODE';
+  codeChip.setAttribute('aria-label', label ? `Code mode on, ${event.payload.name}` : 'Code mode on');
+});
+
 listen('output-suppressed', (event) => {
   outputSuppressed = !!event.payload?.suppressed;
   if (dormancySuppressed() && isWaitingNow()) leaveWaiting();
@@ -304,6 +317,7 @@ listen('transcription-error', (event) => {
   try {
     const status = await invoke('get_status');
     captionAtWindow = status?.caption_position === 'window';
+    setCodeChip(!!status?.code_mode);
     if (status && status.recording) {
       applyState('recording');
       label.classList.add('mono');

@@ -393,6 +393,8 @@ pub fn release_all_modifiers_public() {
 #[cfg(windows)]
 #[derive(Debug, Clone)]
 pub struct ForegroundWindowInfo {
+    /// The window's handle, which tells apart two windows with one title.
+    pub handle: usize,
     pub title: String,
     pub class_name: String,
     pub process_name: Option<String>,
@@ -502,6 +504,7 @@ fn foreground_window_info() -> Option<ForegroundWindowInfo> {
     };
 
     Some(ForegroundWindowInfo {
+        handle: hwnd as usize,
         title,
         class_name,
         process_name,

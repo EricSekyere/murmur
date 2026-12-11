@@ -916,11 +916,14 @@ mod tests {
         let dest = dir.path().join("artifact.bin");
         let (url, stop) = stalling_server();
         // Same mechanism as the production client, shortened so the test is
-        // fast; CONNECT_TIMEOUT/READ_TIMEOUT differ only in magnitude.
+        // fast; CONNECT_TIMEOUT/READ_TIMEOUT differ only in magnitude. The read
+        // timeout also bounds the wait for the headers, so it must outlast a
+        // busy CI runner's delay in scheduling the server thread: 300 ms once
+        // did not, on Windows.
         let source = HttpSource {
             client: reqwest::Client::builder()
                 .connect_timeout(CONNECT_TIMEOUT)
-                .read_timeout(std::time::Duration::from_millis(300))
+                .read_timeout(std::time::Duration::from_secs(2))
                 .build()
                 .expect("client"),
         };
